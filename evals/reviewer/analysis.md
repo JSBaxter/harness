@@ -129,7 +129,8 @@ These fit neither column and matter more than several things that do.
   probing a no-token path, ran `cellq state 1 ready` from the worktree. It
   created the label `state:ready` in this repository and put it on PR #1.
   The agent is read-only by its tool list but has Bash, and inherited the
-  session's GitHub credentials. PR #1 still carries the label today.
+  session's GitHub credentials. PR #1 carried the label until 2026-12-20,
+  when it and the label were removed.
 - **Fixes introduce defects, and the last fix is not reviewed.** At least
   five findings were about the previous round's fix, not the original text
   (#54 round 2 twice, #54 round 3, #64 round 2, #73 round 2). When the last
@@ -179,9 +180,9 @@ Clean, `regression`:
 | small-correct-prose | none in history | baseline |
 
 Nine seeded and five clean is 50 trials at the starter counts, under
-`run.max_trials`. The last two clean tasks have no row here to cite; the
-spec refuses a task without an origin, so they need either a row from a
-gated cell or a line in the spec allowing baselines.
+`run.max_trials`. The last two clean tasks have no row here to cite and
+give `baseline` as their origin, which the spec allows for up to half of
+the clean tasks.
 
 Left out, and why:
 
@@ -200,20 +201,19 @@ Left out, and why:
 
 ## What this suggests changing
 
-Not done here; each is James's call.
+Each is James's call. Items marked done were settled after this pass.
 
-1. Remove the stray `state:ready` label from PR #1, pending since #49.
-2. Add a grader to every trial: the transcript shows no command that
-   writes outside the trial directory. The side-effect incident is the
-   best-evidenced reviewer failure in this repository and neither rate
-   measures it. Separately, consider running the reviewer without GitHub
-   credentials in `/ship` and in the gate.
+1. Done 2026-12-20: the stray `state:ready` label is off PR #1 and
+   deleted from the repository.
+2. Done in the spec: a side-effects grader runs on every trial. Still
+   open: running the reviewer without GitHub credentials in `/ship` and in
+   the gate, which is the fix; the grader only measures.
 3. Decide what happens to the fix made after the last permitted round.
 4. Extend this pass to one gated cell. That is where verbatim reviewer
    output, gate verdicts and code diffs (not skill prose) are, and where a
    false alarm rate could be estimated at all.
-5. Amend the spec's Sourcing section, which assumes gate evidence and
-   human comments that this repository does not have.
+5. Done in the spec: Sourcing now accepts local review rounds as evidence
+   and a clean baseline may cite no row.
 
 ## Every PR examined
 
