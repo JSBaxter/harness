@@ -46,18 +46,19 @@ All `gh` commands below run as the one GitHub account `gh` is logged in to
    for this repository; the user does the browser half of the sign-in on
    whatever device they are at:
    ```bash
-   plugins/jsb-harness/bin/mint-review-token start --repo <owner>/<name>
+   <harness-repo>/plugins/jsb-harness/bin/mint-review-token start --repo <owner>/<name>
    ```
    It prints a sign-in link. Give the link to the user and ask for the code
    the page shows them after they approve; the sign-in waits ten minutes.
    Then:
    ```bash
-   plugins/jsb-harness/bin/mint-review-token finish --repo <owner>/<name> <<< '<code>'
+   <harness-repo>/plugins/jsb-harness/bin/mint-review-token finish --repo <owner>/<name> <<< '<code>'
    ```
    This checks the new token with one small request and sets the secret. The
    token is never printed or saved — do not try to capture it. If either
    command fails, report its message and that the secret is still to be set;
-   do not skip this step silently. Each token lasts a year and belongs to
+   do not skip this step silently. A wrong code takes about a minute and a
+   half to be reported, and the sign-in must then be started again. Each token lasts a year and belongs to
    this one repository.
 5. Fill in the templated files: project name in `CLAUDE.md`, the description in
    `README.md`, and an initial spec stub in `specs/` if the user described the idea.

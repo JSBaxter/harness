@@ -48,8 +48,9 @@ Exit criteria: kick off a task from the phone, review the PR next morning.
 
 ## Phase 3 — ops polish
 
-- [ ] `/refresh-token` skill: update `CLAUDE_CODE_OAUTH_TOKEN` on all active
-      repos from `~/.claude/claude-code-oauth-token` in one sweep
+- [ ] `/refresh-token` skill: renew `CLAUDE_CODE_OAUTH_TOKEN` on active
+      repos. Tokens are now minted per repo (ADR 0013), so a sweep is one
+      sign-in per repo unless a shared token is minted for the sweep
 - [ ] Template-repo sync skill or CI: `templates/project/` →
       `JSBaxter/project-template` automatically on push to this repo
 - [ ] Try beads (`bd`) for cross-repo/cross-week task memory; adopt or drop

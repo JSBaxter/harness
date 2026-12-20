@@ -25,7 +25,11 @@ fi
 [ "\${FAKE_NO_URL:-}" = 1 ] && { echo "Sign-in is unavailable"; exit 1; }
 printf '\033[1mBrowser\033[1Cdidn'"'"'t\033[1Copen?\033[0m\r\n\033]8;;$url\007$url\033]8;;\007\r\n\033[2mPaste\033[1Ccode\033[0m\r\n> '
 read -r code
-if [ "\$code" = good-code ]; then
+if [ "\$code" = split-code ]; then
+  printf '\r\nYour token:\r\n${token:0:60}\r\n${token:60}\r\n'; sleep 5
+elif [ "\$code" = new-format-code ]; then
+  printf '\r\nYour token:\r\nant_oauth_NEWFORMATSECRET1234567890\r\ntail-SECRETTAILSECRET\r\n'; sleep 5
+elif [ "\$code" = good-code ]; then
   printf '\r\n\033[32mYour\033[1Ctoken:\033[0m\r\n\r\n$token\r\n\r\nStore it safely.\r\n'; sleep 5
 else
   printf '\r\n\033[31mInvalid\033[1Ccode\033[0m\r\n'; sleep 5
@@ -43,7 +47,7 @@ ok()  { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL: $*"; }
 check() { local what="$1"; shift; if "$@"; then ok; else bad "$what"; fi; }
 reset() { "$mint" cancel --repo o/r >/dev/null; rm -rf "$FAKE_OUT"/* "$XDG_RUNTIME_DIR"/* "$tmp/verify-fails"; }
-no_leak() { ! grep -rqs "sk-ant-oat01" "$XDG_RUNTIME_DIR" "$tmp/stdout" "$tmp/stderr"; }
+no_leak() { ! grep -rqsE "sk-ant-oat01|Ab3_-Ab3|NEWFORMATSECRET|SECRETTAIL" "$XDG_RUNTIME_DIR" "$tmp/stdout" "$tmp/stderr"; }
 
 # 1. The whole flow: link out, code in, token checked and stored.
 reset
@@ -97,7 +101,45 @@ set +e; FAKE_NO_URL=1 "$mint" start --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; r
 check "no link exits 1 (rc=$rc)" [ $rc -eq 1 ]
 check "no link passes on what claude said" grep -q "unavailable" "$tmp/stderr"
 
-# 7. Order and usage.
+# 7. A token cut by a line break is refused, never stored short.
+reset
+"$mint" start --repo o/r --no-verify >/dev/null
+set +e; echo split-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
+check "a split token exits 1 (rc=$rc)" [ $rc -eq 1 ]
+check "a split token says so" grep -q "split across lines" "$tmp/stderr"
+check "a split token stores nothing" [ ! -e "$FAKE_OUT/gh-stdin" ]
+check "a split token is not shown" no_leak
+
+# 8. A token in a format this script does not know is not quoted back.
+reset
+"$mint" start --repo o/r >/dev/null
+set +e; echo new-format-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
+check "an unknown token format exits 1 (rc=$rc)" [ $rc -eq 1 ]
+check "an unknown token format still quotes the screen" grep -q "Your token" "$tmp/stderr"
+check "an unknown token format is not shown" no_leak
+check "the code is not shown" bash -c "! grep -q new-format-code '$tmp/stderr'"
+
+# 9. A pid file left by a dead sign-in is not trusted.
+reset
+mkdir -p "$XDG_RUNTIME_DIR/mint-review-token/o__r"
+sleep 300 & bystander=$!
+echo "$bystander" >"$XDG_RUNTIME_DIR/mint-review-token/o__r/pid"
+echo x >"$XDG_RUNTIME_DIR/mint-review-token/o__r/url"
+"$mint" cancel --repo o/r >/dev/null
+check "cancel leaves an unrelated process alone" kill -0 "$bystander"
+mkdir -p "$XDG_RUNTIME_DIR/mint-review-token/o__r"; echo "$bystander" >"$XDG_RUNTIME_DIR/mint-review-token/o__r/pid"; echo x >"$XDG_RUNTIME_DIR/mint-review-token/o__r/url"
+set +e; echo good-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
+check "finish on a dead sign-in exits 1 at once (rc=$rc)" [ $rc -eq 1 ]
+check "finish on a dead sign-in leaves no code on disk" [ ! -e "$XDG_RUNTIME_DIR/mint-review-token/o__r" ]
+mkdir -p "$XDG_RUNTIME_DIR/mint-review-token/o__r"; echo "$bystander" >"$XDG_RUNTIME_DIR/mint-review-token/o__r/pid"
+got=$("$mint" start --repo o/r)
+check "start replaces a dead sign-in" [ "$got" = "$url" ]
+check "start leaves an unrelated process alone" kill -0 "$bystander"
+kill "$bystander"
+set +e; "$mint" start --repo o/r --secret=--body >/dev/null 2>"$tmp/stderr"; rc=$?; set -e
+check "a bad --secret exits 2 (rc=$rc)" [ $rc -eq 2 ]
+
+# 10. Order and usage.
 reset
 set +e; echo x | "$mint" finish --repo o/r >/dev/null 2>"$tmp/stderr"; rc=$?; set -e
 check "finish before start exits 2 (rc=$rc)" [ $rc -eq 2 ]

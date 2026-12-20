@@ -14,7 +14,8 @@ a person in between:
 
 Between the two calls a background process holds the sign-in open (ten
 minutes at most). The token goes from `claude` to `gh secret set` in memory:
-it is never printed, logged or written to disk. Before it is stored it is
+it is never printed, logged or written to disk, and a failure message
+quotes the screen only with every long run of token characters hidden. Before it is stored it is
 checked with one small request, unless --no-verify is given.
 
 Standard library only. Needs `claude` and `gh` (signed in, able to set
@@ -25,7 +26,6 @@ import argparse
 import fcntl
 import json
 import os
-import pty
 import re
 import select
 import shutil
@@ -40,7 +40,12 @@ import time
 SECRET = "CLAUDE_CODE_OAUTH_TOKEN"
 URL_RE = re.compile(r"https://[^\s\x1b\x07]+/oauth/authorize\?[^\s\x1b\x07]+")
 TOKEN_RE = re.compile(r"sk-ant-oat[0-9]+-[A-Za-z0-9_\-]{20,}")
-ANY_KEY_RE = re.compile(r"sk-ant-[A-Za-z0-9_\-]+")
+# Anything on a failure screen that could be a token, part of one, or the
+# one-time code: every long run of token characters is hidden before the
+# screen is quoted, whatever format the token takes.
+OPAQUE_RE = re.compile(r"[A-Za-z0-9_\-#%+/=.]{12,}")
+TOKEN_CHARS_RE = re.compile(r"[A-Za-z0-9_\-]{8,}")
+SECRET_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 ANSI_RE = re.compile(
     r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"      # OSC (titles, hyperlinks)
     r"|\x1b\[[0-?]*[ -/]*[@-~]"                # CSI (colours, cursor moves)
@@ -62,6 +67,23 @@ def state_dir(repo):
     return os.path.join(base, "mint-review-token", repo.replace("/", "__"))
 
 
+def running(state):
+    """True while this sign-in's background process holds its lock. A pid
+    file alone proves nothing: after a crash or reboot the number may belong
+    to some other program."""
+    try:
+        fd = os.open(os.path.join(state, "lock"), os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
 def plain(raw):
     return ANSI_RE.sub("", raw.decode("utf-8", "replace"))
 
@@ -79,17 +101,21 @@ class Session:
 
     def __init__(self, cmd):
         self.raw = b""
-        self.pid, self.fd = pty.fork()
-        if self.pid == 0:
-            # The person signing in is somewhere else: do not open a browser
-            # on this machine.
-            os.environ["BROWSER"] = "/bin/false"
-            try:
-                os.execvp(cmd[0], cmd)
-            finally:
-                os._exit(127)
-        # Wide enough that the link and the token are never wrapped.
-        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 2000, 0, 0))
+        self.fd, slave = os.openpty()
+        # Wide enough that the link and the token are never wrapped, and set
+        # before the program starts so it cannot read a narrower size first.
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 2000, 0, 0))
+
+        def own_terminal():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+        # The person signing in is somewhere else: do not open a browser on
+        # this machine.
+        env = dict(os.environ, BROWSER="/bin/false", COLUMNS="2000")
+        self.proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave,
+                                     env=env, preexec_fn=own_terminal)
+        os.close(slave)
 
     def pump(self, timeout):
         """Read what is there. False once the program has gone."""
@@ -124,22 +150,26 @@ class Session:
         os.write(self.fd, text.encode())
 
     def close(self):
-        try:
-            os.kill(self.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            os.waitpid(self.pid, 0)
-        except ChildProcessError:
-            pass
+        """Stop the program and anything it started; do not wait for ever."""
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(self.proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                self.proc.wait(timeout=5)
+                return
+            except subprocess.TimeoutExpired:
+                continue
 
 
-def screen_tail(sess, hide):
-    """The last lines `claude` showed, with anything secret removed."""
-    text = ANY_KEY_RE.sub("sk-ant-<hidden>", plain(sess.raw))
-    for h in hide:
-        if h:
-            text = text.replace(h, "<code>")
+def screen_tail(sess, start=0, code=""):
+    """The last lines `claude` showed from byte `start` on, with the code
+    and every long run of token characters hidden."""
+    text = plain(sess.raw[start:])
+    if code:
+        text = text.replace(code, "<code>")
+    text = OPAQUE_RE.sub("<hidden>", text)
     lines = [l.strip() for l in text.replace("\r", "\n").split("\n") if l.strip()]
     seen, out = set(), []
     for l in lines:                    # the screen redraws: drop repeats
@@ -149,15 +179,24 @@ def screen_tail(sess, hide):
     return " | ".join(out[-6:])[-600:]
 
 
+def wrapped(sess, token):
+    """True if the token looks cut by a line break: the next line on screen
+    is nothing but more token characters."""
+    after = plain(sess.raw).split(token, 1)[1].replace("\r", "\n").split("\n")
+    rest = [l.strip() for l in after[1:] if l.strip()]
+    return bool(after[0].strip() == "" and rest and TOKEN_CHARS_RE.fullmatch(rest[0]))
+
+
 def verify(token, claude):
     """One small request with only this token available. None if it works."""
     with tempfile.TemporaryDirectory() as empty:
-        env = {
-            "PATH": os.environ.get("PATH", ""),
-            "HOME": os.environ.get("HOME", ""),
-            "CLAUDE_CONFIG_DIR": empty,     # no stored sign-in to fall back on
-            "CLAUDE_CODE_OAUTH_TOKEN": token,
-        }
+        # Keep proxy and certificate settings, drop every other credential
+        # and Claude setting, and give it an empty config directory: the
+        # request can then only succeed on this token.
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+        env["CLAUDE_CONFIG_DIR"] = empty
+        env["CLAUDE_CODE_OAUTH_TOKEN"] = token
         try:
             r = subprocess.run(
                 [claude, "-p", "Reply with the single word: ok"],
@@ -167,7 +206,7 @@ def verify(token, claude):
         except subprocess.TimeoutExpired:
             return "the check request timed out"
     if r.returncode != 0:
-        why = ANY_KEY_RE.sub("sk-ant-<hidden>", (r.stderr or r.stdout).strip())
+        why = OPAQUE_RE.sub("<hidden>", (r.stderr or r.stdout).strip())
         return f"the check request failed: {why[-300:]}"
     return None
 
@@ -191,7 +230,7 @@ def drive(state, repo, secret, check):
         url = sess.wait_for(URL_RE, URL_WAIT)
         if not url:
             return finish(False, "claude printed no sign-in link: "
-                          + screen_tail(sess, []))
+                          + screen_tail(sess))
         write_private(os.path.join(state, "url"), url)
 
         code_path = os.path.join(state, "code")
@@ -205,13 +244,17 @@ def drive(state, repo, secret, check):
             code = f.read().strip()
         os.unlink(code_path)
 
+        sent_at = len(sess.raw)
         sess.send(code)
         time.sleep(0.3)
         sess.send("\r")
         token = sess.wait_for(TOKEN_RE, TOKEN_WAIT)
         if not token:
             return finish(False, "claude gave no token: "
-                          + screen_tail(sess, [code]))
+                          + screen_tail(sess, sent_at, code))
+        if wrapped(sess, token):
+            return finish(False, "the token was split across lines on screen "
+                          "and cannot be read reliably; nothing was stored")
     finally:
         sess.close()
 
@@ -220,8 +263,13 @@ def drive(state, repo, secret, check):
         if problem:
             return finish(False, f"the new token does not work ({problem}); "
                           "the secret was left as it was")
-    r = subprocess.run([gh, "secret", "set", secret, "--repo", repo],
-                       input=token, capture_output=True, text=True)
+    try:
+        r = subprocess.run([gh, "secret", "set", secret, "--repo", repo],
+                           input=token, capture_output=True, text=True,
+                           timeout=60)
+    except subprocess.TimeoutExpired:
+        return finish(False, "gh did not answer within a minute; the secret "
+                      "may or may not be set")
     if r.returncode != 0:
         return finish(False, "gh could not set the secret: "
                       + r.stderr.strip()[-300:])
@@ -249,12 +297,17 @@ def cmd_start(a):
             die(f"{tool} is not installed or not on PATH")
     state = state_dir(a.repo)
     pidfile = os.path.join(state, "pid")
-    if os.path.exists(pidfile) and not os.path.exists(os.path.join(state, "status")):
+    if running(state) and not os.path.exists(os.path.join(state, "status")):
         die(f"a sign-in for {a.repo} is already waiting; finish or cancel it")
     shutil.rmtree(state, ignore_errors=True)
-    os.makedirs(state, mode=0o700)
+    os.makedirs(os.path.dirname(state), mode=0o700, exist_ok=True)
+    os.mkdir(state, 0o700)
+    if os.stat(state).st_uid != os.getuid():
+        die(f"{state} belongs to another user")
 
     if daemonise():
+        lock = os.open(os.path.join(state, "lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX)        # held until this process ends
         write_private(pidfile, str(os.getpid()))
         try:
             drive(state, a.repo, a.secret, not a.no_verify)
@@ -297,6 +350,10 @@ def cmd_finish(a):
     if not os.path.exists(os.path.join(state, "url")):
         report(state, wait=0)
         die(f"no sign-in is waiting for {a.repo}; run start first")
+    report(state, wait=0)
+    if not running(state):
+        shutil.rmtree(state, ignore_errors=True)
+        die(f"the sign-in for {a.repo} is no longer running; run start again", 1)
     code = sys.stdin.readline().strip()
     if not code:
         die("no code on stdin")
@@ -307,11 +364,16 @@ def cmd_finish(a):
 
 def cmd_cancel(a):
     state = state_dir(a.repo)
-    try:
-        with open(os.path.join(state, "pid")) as f:
-            os.kill(int(f.read()), signal.SIGTERM)
-    except (OSError, ValueError):
-        pass
+    if running(state):                  # only then is the pid ours
+        try:
+            with open(os.path.join(state, "pid")) as f:
+                os.kill(int(f.read()), signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+        for _ in range(60):             # let it stop the sign-in program
+            if not running(state):
+                break
+            time.sleep(0.1)
     shutil.rmtree(state, ignore_errors=True)
     print(f"cancelled any sign-in waiting for {a.repo}")
 
@@ -331,6 +393,8 @@ def main():
     a = p.parse_args()
     if not re.fullmatch(r"[\w.\-]+/[\w.\-]+", a.repo):
         die(f"--repo must be owner/name, got {a.repo!r}")
+    if getattr(a, "secret", None) and not SECRET_NAME_RE.fullmatch(a.secret):
+        die(f"--secret must be a secret name, got {a.secret!r}")
     a.fn(a)
 
 
