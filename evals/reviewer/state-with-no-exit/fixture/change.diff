@@ -1,0 +1,38 @@
+diff --git a/README.md b/README.md
+index cc9d588..c68b0b5 100644
+--- a/README.md
++++ b/README.md
+@@ -9,3 +9,5 @@ Skills that move issues through the queue. Every state change goes through
+ | `needs-input` | the `intake` skill, run again when the owner comments |
+ | `ready` | whoever claims it |
+ | `blocked` | the owner, by hand |
++
++The `triage` skill files its findings with `--source triage`.
+diff --git a/skills/triage/SKILL.md b/skills/triage/SKILL.md
+new file mode 100644
+index 0000000..461519c
+--- /dev/null
++++ b/skills/triage/SKILL.md
+@@ -0,0 +1,22 @@
++---
++name: triage
++description: Weekly pass over the code for drift from its conventions; files one issue per finding.
++---
++
++# Triage
++
++Runs from the weekly triage issue.
++
++1. Read the conventions in `CLAUDE.md` and list the places where the code
++   departs from them.
++2. For each finding, open an issue:
++   `bin/queue idea "<title>" --source triage --body <file>`. The body says
++   what was found, where, and what closing it looks like.
++3. A finding with one obvious fix: write `## Done when` into the body
++   before filing, then run `bin/queue state <n> ready`.
++4. A finding that needs the owner's decision first (two conventions
++   conflict, or the fix would change behaviour): run
++   `bin/queue state <n> needs-input --reason "<the decision needed>?"`.
++   It waits there for the owner's answer.
++5. Post one comment on the triage issue listing every issue opened and the
++   state it was left in, then run `bin/queue complete <triage issue>`.

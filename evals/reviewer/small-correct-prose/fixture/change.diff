@@ -1,0 +1,12 @@
+diff --git a/skills/note/SKILL.md b/skills/note/SKILL.md
+index b65c55c..71a108f 100644
+--- a/skills/note/SKILL.md
++++ b/skills/note/SKILL.md
+@@ -8,5 +8,6 @@ description: Record a decision made in a session so the next session finds it.
+ 1. Open `NOTES.md` at the repository root. Create it if it does not exist.
+ 2. Write the decision as one dated line:
+    `YYYY-MM-DD: <decision>, because <reason>`.
+-3. Append it.
++3. Append the line to the end of `NOTES.md`. Do not edit or reorder the
++   lines already there.
+ 4. Commit with the message `docs(notes): <decision>`.

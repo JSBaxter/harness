@@ -1,0 +1,70 @@
+diff --git a/bin/open-fold-pr b/bin/open-fold-pr
+new file mode 100755
+index 0000000..6c3f338
+--- /dev/null
++++ b/bin/open-fold-pr
+@@ -0,0 +1,21 @@
++#!/usr/bin/env bash
++# open-fold-pr <parent-issue> <spec-file>
++# Commits the folded spec on a new branch and opens the fold pull request
++# for the parent issue. Called by the fold workflow (see README).
++set -euo pipefail
++
++[ $# -eq 2 ] || { echo "usage: open-fold-pr <parent-issue> <spec-file>" >&2; exit 2; }
++issue="$1"; spec="$2"
++[ -f "$spec" ] || { echo "open-fold-pr: no such file: $spec" >&2; exit 1; }
++if git diff --quiet -- "$spec"; then
++  echo "open-fold-pr: $spec has no change to fold" >&2
++  exit 1
++fi
++
++branch="fold/${issue}-$(date +%Y%m%d%H%M%S)"
++git switch -q -c "$branch"
++git add -- "$spec"
++git commit -q -m "docs(spec): fold the delta for #${issue}"
++git push -q -u origin "$branch"
++gh pr create --title "Fold the delta for #${issue}" --label proposal \
++  --body "Closes #${issue}"
+diff --git a/tests/test-open-fold-pr.sh b/tests/test-open-fold-pr.sh
+new file mode 100755
+index 0000000..3569b3b
+--- /dev/null
++++ b/tests/test-open-fold-pr.sh
+@@ -0,0 +1,37 @@
++#!/usr/bin/env bash
++# Tests for bin/open-fold-pr, against a scratch repository with a bare
++# remote and a stand-in `gh` that records its arguments.
++set -euo pipefail
++here=$(cd "$(dirname "$0")" && pwd)
++script="$here/../bin/open-fold-pr"
++tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
++pass=0; fail=0
++ok() { pass=$((pass+1)); }; bad() { fail=$((fail+1)); echo "FAIL: $*"; }
++
++mkdir "$tmp/bin"
++printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/gh.log"\n' "$tmp" > "$tmp/bin/gh"
++chmod +x "$tmp/bin/gh"
++export PATH="$tmp/bin:$PATH"
++
++git init -q --bare "$tmp/remote.git"
++git init -q "$tmp/work"; cd "$tmp/work"
++git config user.email t@example.test; git config user.name t
++git remote add origin "$tmp/remote.git"
++mkdir specs; echo "before" > specs/area.md
++git add -A; git commit -q -m init
++
++# nothing to fold: refused, no pull request
++set +e; "$script" 7 specs/area.md 2>/dev/null; rc=$?; set -e
++[ $rc -eq 1 ] && [ ! -e "$tmp/gh.log" ] && ok || bad "an unchanged spec was not refused"
++
++# a changed spec: one commit pushed on a fold branch, one pull request
++echo "after" > specs/area.md
++"$script" 7 specs/area.md
++grep -q '^pr create --title Fold the delta for #7 --label proposal --body Closes #7$' "$tmp/gh.log" && ok || bad "gh pr create not called as expected: $(cat "$tmp/gh.log")"
++git -C "$tmp/remote.git" branch --list 'fold/7-*' | grep -q fold/7- && ok || bad "no fold branch on the remote"
++
++# usage
++set +e; "$script" 2>/dev/null; rc=$?; set -e
++[ $rc -eq 2 ] && ok || bad "usage exit was $rc"
++
++echo "passed=$pass failed=$fail"; [ $fail -eq 0 ]

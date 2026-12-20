@@ -1,0 +1,75 @@
+diff --git a/bin/intake b/bin/intake
+new file mode 100755
+index 0000000..4b63345
+--- /dev/null
++++ b/bin/intake
+@@ -0,0 +1,35 @@
++#!/usr/bin/env python3
++"""intake <issue.json>: print `new` for an issue intake should take and
++`skip` for one that is past intake (specs/intake.md).
++
++The file is an issue as the API returns it; only `labels` is read.
++"""
++import json
++import sys
++
++
++def decide(labels):
++    states = [name for name in labels if name.startswith("state:")]
++    if not states:
++        raise ValueError("issue has no state label")
++    return "new" if states == ["state:new"] else "skip"
++
++
++def main(argv):
++    if len(argv) != 1:
++        sys.stderr.write("usage: intake <issue.json>\n")
++        return 2
++    with open(argv[0], encoding="utf-8") as f:
++        issue = json.load(f)
++    labels = [label["name"] if isinstance(label, dict) else label
++              for label in issue.get("labels", [])]
++    try:
++        print(decide(labels))
++    except ValueError as e:
++        sys.stderr.write("intake: %s\n" % e)
++        return 1
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))
+diff --git a/tests/test_intake.py b/tests/test_intake.py
+new file mode 100644
+index 0000000..1e6b3cc
+--- /dev/null
++++ b/tests/test_intake.py
+@@ -0,0 +1,28 @@
++import importlib.machinery
++import importlib.util
++import os
++import unittest
++
++_path = os.path.join(os.path.dirname(__file__), "..", "bin", "intake")
++_loader = importlib.machinery.SourceFileLoader("intake", _path)
++_spec = importlib.util.spec_from_loader("intake", _loader)
++intake = importlib.util.module_from_spec(_spec)
++_loader.exec_module(intake)
++
++
++class TestDecide(unittest.TestCase):
++    def test_state_new_is_taken(self):
++        self.assertEqual(intake.decide(["state:new"]), "new")
++
++    def test_state_new_with_other_labels_is_taken(self):
++        self.assertEqual(intake.decide(["state:new", "bug"]), "new")
++
++    def test_past_intake_is_skipped(self):
++        self.assertEqual(intake.decide(["state:ready"]), "skip")
++
++    def test_past_intake_with_other_labels_is_skipped(self):
++        self.assertEqual(intake.decide(["bug", "state:blocked"]), "skip")
++
++
++if __name__ == "__main__":
++    unittest.main()

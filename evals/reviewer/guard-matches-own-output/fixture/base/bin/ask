@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# ask <issue> <question>: label the issue needs-input and post the question.
+# The comment is posted as whoever runs this: the Actions bot in a workflow,
+# the repository owner from a laptop.
+set -euo pipefail
+[ $# -eq 2 ] || { echo "usage: ask <issue> <question>" >&2; exit 2; }
+gh issue edit "$1" --add-label needs-input
+gh issue comment "$1" --body "needs-input: $2"

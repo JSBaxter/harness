@@ -1,0 +1,27 @@
+diff --git a/skills/take/SKILL.md b/skills/take/SKILL.md
+new file mode 100644
+index 0000000..2092605
+--- /dev/null
++++ b/skills/take/SKILL.md
+@@ -0,0 +1,21 @@
++---
++name: take
++description: Work one small issue from the queue through to a pull request.
++---
++
++# Take
++
++Argument: the issue number.
++
++1. Claim the issue: `bin/queue claim <n>`. If the claim is refused, stop;
++   another session has it.
++2. Check the route. Read the labels with `bin/queue show <n>`. If the issue
++   is not labelled `route:small`, stop and say so: a larger issue needs a
++   spec before anyone builds it.
++3. Check there is something to build against. If the body has no
++   `## Done when` section with at least one statement that can be tested,
++   stop and say what is missing.
++4. Build the change on a branch named `take/<n>` and run the tests
++   `CLAUDE.md` names. Do not go on with a failing test.
++5. Open the pull request with `Closes #<n>` in the body. Once it merges,
++   run `bin/queue complete <n>`.

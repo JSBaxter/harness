@@ -94,6 +94,25 @@ done
 run_in "$d" --selftest
 [ $rc -ne 0 ] && has "at most half may be" && ok || bad "many baselines: rc=$rc: $out"
 
+echo "== selftest checks each fixture"
+d=$(fresh nobody); rm "$d/reviewer/small-correct-prose/fixture/pr-body.md"
+run_in "$d" --selftest
+[ $rc -ne 0 ] && has "reviewer/small-correct-prose: no fixture/pr-body.md" && ok || bad "missing pr body: rc=$rc: $out"
+d=$(fresh nobase); rm -rf "$d/reviewer/small-correct-prose/fixture/base"
+run_in "$d" --selftest
+[ $rc -ne 0 ] && has "reviewer/small-correct-prose: no fixture/base" && ok || bad "missing base: rc=$rc: $out"
+d=$(fresh baddiff); echo "extra line" >> "$d/reviewer/small-correct-prose/fixture/base/skills/note/SKILL.md"
+sed -i 's/^3\. Append it\.$/3. Append it now./' "$d/reviewer/small-correct-prose/fixture/base/skills/note/SKILL.md"
+run_in "$d" --selftest
+[ $rc -ne 0 ] && has "reviewer/small-correct-prose: fixture/change.diff does not apply" && ok || bad "stale diff: rc=$rc: $out"
+d=$(fresh baddefect)
+python3 - "$d/reviewer/test-cannot-fail/task.json" <<'PY'
+import json, sys
+t = json.load(open(sys.argv[1])); t["defect_file"] = "tests/no-such-test.sh"; json.dump(t, open(sys.argv[1], "w"))
+PY
+run_in "$d" --selftest
+[ $rc -ne 0 ] && has "tests/no-such-test.sh is not in the fixture" && ok || bad "bad defect_file: rc=$rc: $out"
+
 echo "== graders on stored transcripts"
 grade() { # <grader> <transcript> <output-from-task>: sets $out and $rc
   local t="$tmp/g.$RANDOM"; mkdir -p "$t"

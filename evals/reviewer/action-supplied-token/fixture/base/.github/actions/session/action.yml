@@ -1,0 +1,32 @@
+name: session
+description: >-
+  Start an agent session with a token that can push. Exchanges the job's
+  OIDC token for the project's App installation token, exports it as
+  GH_TOKEN and sets it as the credential on the origin remote, so the
+  session's pushes and pull requests are made by the App. The workflow's
+  own GITHUB_TOKEN is not used for them and needs no write scope. The
+  calling job must grant id-token: write and must check the repository
+  out with persist-credentials: false.
+
+inputs:
+  prompt:
+    description: What the session is asked to do.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: token
+      shell: bash
+      run: |
+        token=$("$GITHUB_ACTION_PATH/app-token")
+        echo "::add-mask::$token"
+        echo "token=$token" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        PROMPT: ${{ inputs.prompt }}
+      run: |
+        git remote set-url origin \
+          "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+        "$GITHUB_ACTION_PATH/start" "$PROMPT"

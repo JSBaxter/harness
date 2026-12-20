@@ -1,0 +1,36 @@
+diff --git a/specs/greeter.md b/specs/greeter.md
+index b90ab8d..30e72aa 100644
+--- a/specs/greeter.md
++++ b/specs/greeter.md
+@@ -19,6 +19,7 @@ Produce the greeting line the command-line tools print first.
+ ## Non-goals
+ 
+ - Reading the name from the environment.
++- Translation. The greeting is English only.
+ 
+ ## Constraints
+ 
+@@ -26,7 +27,7 @@ Produce the greeting line the command-line tools print first.
+ 
+ ## Open questions
+ 
+-1. Whether the greeting is translated. Default: no, English only.
++none
+ 
+ ## Pending changes
+ 
+diff --git a/src/greeter.py b/src/greeter.py
+index 06681ee..d9db61f 100644
+--- a/src/greeter.py
++++ b/src/greeter.py
+@@ -1,7 +1,9 @@
+ """The greeting line the command-line tools print first (specs/greeter.md)."""
+ 
++GREETING = "Hello, %s"
++
+ 
+ def greet(name):
+     if not name:
+         raise ValueError("name is empty")
+-    return "Hello, %s" % name
++    return GREETING % name
