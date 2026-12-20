@@ -91,8 +91,9 @@ else. Every environment resolves the same source:
   `templates/project/`; when the template contents change here, sync them to
   that repo).
 - **Claude GitHub app**: `/install-github-app` in any repo once;
-  `claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` secret per repo
-  (`/new-experiment` step 4 automates the per-repo part). Known wart: the OAuth
+  a `CLAUDE_CODE_OAUTH_TOKEN` secret per repo. `/new-experiment` mints one
+  with `bin/mint-review-token`: it hands you a sign-in link to approve on
+  any device, so no token file is kept on the machine. Known wart: the OAuth
   token needs occasional refreshing (claude-code-action issue #727).
 - **Routines**: created at claude.ai/code/routines; prompt templates in
   `routines/`.

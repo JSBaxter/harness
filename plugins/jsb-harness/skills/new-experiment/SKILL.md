@@ -42,16 +42,23 @@ All `gh` commands below run as the one GitHub account `gh` is logged in to
      --input <harness-repo>/templates/ruleset.json
    ```
 5. Add the `CLAUDE_CODE_OAUTH_TOKEN` secret so the review workflow can run
-   (the token is Anthropic-side auth, not a GitHub credential):
+   (the token is Anthropic-side auth, not a GitHub credential). Mint a token
+   for this repository; the user does the browser half of the sign-in on
+   whatever device they are at:
    ```bash
-   gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo <owner>/<name> \
-     < ~/.claude/claude-code-oauth-token
+   plugins/jsb-harness/bin/mint-review-token start --repo <owner>/<name>
    ```
-   The token file is created once per machine by the user
-   (`claude setup-token`, saved to `~/.claude/claude-code-oauth-token`,
-   mode 600). If the file is missing, tell the user to run `claude setup-token`
-   and save it there — do not skip this step silently, and never echo the
-   token into logs or chat.
+   It prints a sign-in link. Give the link to the user and ask for the code
+   the page shows them after they approve; the sign-in waits ten minutes.
+   Then:
+   ```bash
+   plugins/jsb-harness/bin/mint-review-token finish --repo <owner>/<name> <<< '<code>'
+   ```
+   This checks the new token with one small request and sets the secret. The
+   token is never printed or saved — do not try to capture it. If either
+   command fails, report its message and that the secret is still to be set;
+   do not skip this step silently. Each token lasts a year and belongs to
+   this one repository.
 5. Fill in the templated files: project name in `CLAUDE.md`, the description in
    `README.md`, and an initial spec stub in `specs/` if the user described the idea.
    - **Review workflow** — the template's `.github/workflows/claude-review.yml`

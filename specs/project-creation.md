@@ -9,8 +9,8 @@ from a phone, or by an agent — so that starting a project isn't gated on being
 a desk.
 
 Today `/new-experiment` is local-only by construction, not by policy: it reads
-`templates/ruleset.json` and `~/.claude/claude-code-oauth-token` off disk, and
-copies template contents from the harness working tree. The execution-routing
+`templates/ruleset.json` off disk, sets the review token with the user's own
+`gh` sign-in (ADR 0013), and copies template contents from the harness working tree. The execution-routing
 table in the README puts it in the Local column for that reason.
 
 ## Behavior
