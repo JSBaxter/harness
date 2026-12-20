@@ -1,0 +1,47 @@
+diff --git a/src/slug.py b/src/slug.py
+index 7d95c11..2110a83 100644
+--- a/src/slug.py
++++ b/src/slug.py
+@@ -1,3 +1,8 @@
++import re
++
++
+ def slugify(title):
+-    """Lower-case the title and join its words with hyphens."""
+-    return title.lower().replace(" ", "-")
++    """Lower-case the title and join its runs of letters and digits with
++    single hyphens. Everything else separates words, and no hyphen is left
++    at either end."""
++    return re.sub(r"[\W_]+", "-", title.lower()).strip("-")
+diff --git a/tests/test_slug.py b/tests/test_slug.py
+index 4745e4d..8ca98f8 100644
+--- a/tests/test_slug.py
++++ b/tests/test_slug.py
+@@ -10,6 +10,27 @@ class TestSlugify(unittest.TestCase):
+     def test_words_are_joined_with_hyphens(self):
+         self.assertEqual(slugify("Hello World"), "hello-world")
+ 
++    def test_repeated_spaces_give_one_hyphen(self):
++        self.assertEqual(slugify("Hello   World"), "hello-world")
++
++    def test_punctuation_separates_words(self):
++        self.assertEqual(slugify("Hello, World: again!"), "hello-world-again")
++
++    def test_no_hyphen_at_either_end(self):
++        self.assertEqual(slugify("  Hello World  "), "hello-world")
++
++    def test_underscores_separate_words(self):
++        self.assertEqual(slugify("hello_world"), "hello-world")
++
++    def test_accented_letters_are_kept(self):
++        self.assertEqual(slugify("Caf\u00e9 au lait"), "caf\u00e9-au-lait")
++
++    def test_digits_are_kept(self):
++        self.assertEqual(slugify("Release 2 notes"), "release-2-notes")
++
++    def test_nothing_but_separators_gives_empty(self):
++        self.assertEqual(slugify(" -- "), "")
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

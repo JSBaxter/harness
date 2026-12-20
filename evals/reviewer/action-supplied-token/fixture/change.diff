@@ -1,0 +1,37 @@
+diff --git a/.github/workflows/fold.yml b/.github/workflows/fold.yml
+new file mode 100644
+index 0000000..cd37efb
+--- /dev/null
++++ b/.github/workflows/fold.yml
+@@ -0,0 +1,31 @@
++# Fold a spec once the last task of its parent issue closes.
++#
++# The session pushes a branch and opens a pull request. It does both with
++# the App token the session action obtains (.github/actions/session), not
++# with GITHUB_TOKEN, which is why contents: read is enough here.
++name: fold
++
++on:
++  issues:
++    types: [closed]
++
++permissions:
++  contents: read
++  id-token: write
++
++concurrency:
++  group: fold
++  cancel-in-progress: false
++
++jobs:
++  fold:
++    if: ${{ !github.event.issue.pull_request }}
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - uses: ./.github/actions/session
++        with:
++          prompt: Run /fold on issue #${{ github.event.issue.number }}

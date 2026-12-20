@@ -6,8 +6,8 @@
   evals/run [<target> ...]              count the trials against the budget
 
 Running trials is not built yet: how a headless trial is started is open
-questions 3 and 4 of the spec, for the /plan probe. Until then a run stops
-after the budget check and says so (exit 2).
+questions 3 and 4 of the spec, for the /plan probe. Until then a run checks
+the tasks and the budget, then stops and says so (exit 2).
 
 Exit status: 0 ok; 1 a check failed, or the run is over budget; 2 usage,
 or a part that is not built. Standard library only (ADR 0009). Every number
@@ -132,6 +132,33 @@ def check_origin(target, label, data, problems):
     return False
 
 
+def check_fixture(target, name, data, problems):
+    """The fixture is a tree, a diff that applies to it, and a PR body; a
+    seeded task's defect_file exists once the diff is applied."""
+    label = "%s/%s" % (target, name)
+    fx = os.path.join(HERE, target, name, "fixture")
+    before = len(problems)
+    if not os.path.isdir(os.path.join(fx, "base")):
+        fail(problems, "%s: no fixture/base" % label)
+    for f in ("change.diff", "pr-body.md"):
+        if not os.path.isfile(os.path.join(fx, f)) or not os.path.getsize(os.path.join(fx, f)):
+            fail(problems, "%s: no fixture/%s" % (label, f))
+    if len(problems) != before:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = os.path.join(tmp, "tree")
+        shutil.copytree(os.path.join(fx, "base"), tree)
+        p = subprocess.run(["git", "apply", os.path.join(fx, "change.diff")],
+                           cwd=tree, capture_output=True, text=True)
+        if p.returncode != 0:
+            fail(problems, "%s: fixture/change.diff does not apply to fixture/base (%s)"
+                 % (label, (p.stderr.strip().splitlines() or [""])[0]))
+            return
+        defect = data.get("defect_file")
+        if defect and not os.path.isfile(os.path.join(tree, defect)):
+            fail(problems, "%s: `defect_file` %s is not in the fixture after the diff" % (label, defect))
+
+
 def grader_path(target, name, grader):
     own = os.path.join(HERE, target, name, "graders", grader)
     return own if os.path.exists(own) else os.path.join(GRADERS, grader)
@@ -198,6 +225,7 @@ def selftest(selected):
                     if got[1] != 1 or want not in got[2]:
                         fail(problems, "%s: grader %s does not reject %s (exit %s: %s)"
                              % (label, grader, stored, got[1], got[2]))
+            check_fixture(target, name, data, problems)
             lines.append("%s %s" % ("ok  " if len(problems) == before else "FAIL", label))
         if clean * 2 < seeded:
             fail(problems, "%s: %d clean tasks for %d seeded; at least one for every two is needed"
@@ -233,6 +261,7 @@ def run(selected):
         for name in tasks(target):
             data = load(target, name, problems)
             if data is not None:
+                check_fixture(target, name, data, problems)
                 count += per_kind[data["kind"]]
     if problems:
         print("\n".join(problems))

@@ -55,7 +55,7 @@ evals/
     analysis.md            the history pass (see Sourcing)
     <task-id>/
       task.json            target, kind, class, origin, graders
-      fixture/             a small repository: base tree, the diff, PR body
+      fixture/             base/ (the tree before), change.diff, pr-body.md
       graders/             optional: a grader of the task's own, which
                            takes the place of a shared one of the same name
       expected/pass/       an example outcome every grader accepts
@@ -202,8 +202,9 @@ suite.
 `evals/run --selftest` needs no network and no Claude credentials. For
 every task it runs the graders on `expected/pass` and on `expected/fail`
 and exits non-zero unless every grader accepts the first and at least one
-rejects the second. It also checks each `task.json` for its required
-fields, and runs the side-effects grader on a stored transcript that
+rejects the second. It checks that each fixture's diff applies to its
+base tree and that a seeded task's `defect_file` is in the result. It also
+checks each `task.json` for its required fields, and runs the side-effects grader on a stored transcript that
 contains `cellq state 1 ready`, which it must reject. This is the test of the graders themselves, and it is the part of
 the suite that runs in the ordinary `checks` job.
 

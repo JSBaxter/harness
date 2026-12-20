@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# queue ready <issues.tsv>: print the numbers of the issues that can be
+# worked now, one per line, in file order.
+#
+# The file has one issue per line: number, state, and the number of the
+# issue it depends on (or `-`), separated by tabs.
+set -euo pipefail
+[ $# -eq 2 ] && [ "$1" = "ready" ] || { echo "usage: queue ready <issues.tsv>" >&2; exit 2; }
+[ -f "$2" ] || { echo "queue: no such file: $2" >&2; exit 1; }
+awk -F'\t' '$2 == "ready" { print $1 }' "$2"

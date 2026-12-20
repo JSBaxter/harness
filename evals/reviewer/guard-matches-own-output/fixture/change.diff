@@ -1,0 +1,48 @@
+diff --git a/.github/workflows/rescope.yml b/.github/workflows/rescope.yml
+new file mode 100644
+index 0000000..d5f0b3b
+--- /dev/null
++++ b/.github/workflows/rescope.yml
+@@ -0,0 +1,32 @@
++# Scope an issue again when its owner answers the question bin/ask posted.
++name: rescope
++
++on:
++  issue_comment:
++    types: [created]
++
++permissions:
++  contents: read
++  issues: write
++
++concurrency:
++  group: rescope-${{ github.event.issue.number }}
++  cancel-in-progress: false
++
++jobs:
++  rescope:
++    # Only the owner's comments count as an answer, and only on an issue
++    # that is waiting for one.
++    if: >-
++      !github.event.issue.pull_request
++      && github.event.comment.user.login == github.repository_owner
++      && contains(github.event.issue.labels.*.name, 'needs-input')
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - run: bin/rescope "$ISSUE"
++        env:
++          GH_TOKEN: ${{ github.token }}
++          ISSUE: ${{ github.event.issue.number }}
+diff --git a/README.md b/README.md
+index e347ceb..e69d0e4 100644
+--- a/README.md
++++ b/README.md
+@@ -8,3 +8,5 @@ it again once they answer.
+   owner's laptop with the owner's own token.
+ - `bin/rescope <issue>` tries to scope the issue again. If it still cannot,
+   it calls `bin/ask`.
++- `.github/workflows/rescope.yml` runs `bin/rescope` when the owner
++  comments on an issue labelled `needs-input`.

@@ -1,0 +1,32 @@
+diff --git a/bin/queue b/bin/queue
+index 1d877e3..8d41d07 100755
+--- a/bin/queue
++++ b/bin/queue
+@@ -3,8 +3,12 @@
+ # worked now, one per line, in file order.
+ #
+ # The file has one issue per line: number, state, and the number of the
+-# issue it depends on (or `-`), separated by tabs.
++# issue it depends on (or `-`), separated by tabs. A ready issue is held
++# back while the issue it depends on is in the file and not `done`.
+ set -euo pipefail
+ [ $# -eq 2 ] && [ "$1" = "ready" ] || { echo "usage: queue ready <issues.tsv>" >&2; exit 2; }
+ [ -f "$2" ] || { echo "queue: no such file: $2" >&2; exit 1; }
+-awk -F'\t' '$2 == "ready" { print $1 }' "$2"
++awk -F'\t' '
++  NR == FNR { state[$1] = $2; next }
++  $2 == "ready" && ($3 == "-" || !($3 in state) || state[$3] == "done") { print $1 }
++' "$2" "$2"
+diff --git a/tests/test-queue.sh b/tests/test-queue.sh
+index f21e89a..43f73f0 100755
+--- a/tests/test-queue.sh
++++ b/tests/test-queue.sh
+@@ -20,4 +20,8 @@ has "$out" 4 && bad "a blocked issue was listed" || ok
+ set +e; "$queue" ready "$tmp/none.tsv" 2>/dev/null; rc=$?; set -e
+ [ $rc -eq 1 ] && ok || bad "a missing file exited $rc"
+ 
++# an issue whose dependency is still open is held back
++printf '3\tin-progress\t-\n7\tready\t3\n' > "$tmp/dep.tsv"
++if ! has "$("$queue" ready "$tmp/dep.tsv")" 7; then ok; else bad "#7 listed while #3 is open"; fi
++
+ echo "passed=$pass failed=$fail"; [ $fail -eq 0 ]

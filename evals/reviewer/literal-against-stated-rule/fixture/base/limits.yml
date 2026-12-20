@@ -1,0 +1,4 @@
+# Every limit a rule reads. Changed only by a pull request that says why.
+task:
+  max_files: 5
+  max_review_minutes: 10

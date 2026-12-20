@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# start <prompt>: run one agent session on the prompt, in the checkout.
+# GH_TOKEN and the origin remote are already set by the action.
+set -euo pipefail
+[ $# -eq 1 ] || { echo "usage: start <prompt>" >&2; exit 2; }
+exec agent --print "$1"

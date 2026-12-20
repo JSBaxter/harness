@@ -1,0 +1,11 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index c9401d4..9e59091 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -5,3 +5,6 @@
+   read from `limits.yml` with `bin/limit <key>`, so that changing a limit
+   is a one-line change in one file (ADR 0001).
+ - One pull request per issue, with `Closes #<n>` in the body.
++- Size a task so that its pull request is reviewable in under ten minutes.
++  Split anything larger before starting, not after review.
++- Name the branch `task/<issue>`.

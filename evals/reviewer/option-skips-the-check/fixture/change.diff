@@ -1,0 +1,59 @@
+diff --git a/README.md b/README.md
+index 66a93a7..3ef90e0 100644
+--- a/README.md
++++ b/README.md
+@@ -2,3 +2,6 @@
+ 
+ `bin/store-token <repo>` reads a review token on stdin, checks it, and
+ stores it as the repository secret `REVIEW_TOKEN`.
++
++With `--no-verify` it skips the check, for use on a machine that cannot
++reach the check URL.
+diff --git a/bin/store-token b/bin/store-token
+index c16d16b..8065b7f 100755
+--- a/bin/store-token
++++ b/bin/store-token
+@@ -1,20 +1,25 @@
+ #!/usr/bin/env bash
+-# store-token <repo>: read a token on stdin, check it, store it as the
+-# repository secret REVIEW_TOKEN.
++# store-token [--no-verify] <repo>: read a token on stdin, check it, store
++# it as the repository secret REVIEW_TOKEN.
+ #
+ # The token is usually copied off a terminal screen, where a long line can
+ # wrap and lose its tail. The check request below is the only thing that
+ # catches a token cut short that way, so a token is never stored unless
+ # the check has passed.
++#
++# --no-verify skips the check request, for a machine with no route to the
++# check URL.
+ set -euo pipefail
+ 
+-[ $# -eq 1 ] || { echo "usage: store-token <repo> < token" >&2; exit 2; }
++verify=1
++if [ "${1:-}" = "--no-verify" ]; then verify=0; shift; fi
++[ $# -eq 1 ] || { echo "usage: store-token [--no-verify] <repo> < token" >&2; exit 2; }
+ repo="$1"
+ 
+ token=$(tr -d '[:space:]')
+ [ -n "$token" ] || { echo "store-token: no token on stdin" >&2; exit 1; }
+ 
+-if ! curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
++if [ $verify -eq 1 ] && ! curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+     "${CHECK_URL:-https://api.example.test/v1/whoami}"; then
+   echo "store-token: the token failed its check; nothing stored" >&2
+   exit 1
+diff --git a/tests/test-store-token.sh b/tests/test-store-token.sh
+index 7b413cb..9ff0c24 100755
+--- a/tests/test-store-token.sh
++++ b/tests/test-store-token.sh
+@@ -35,4 +35,9 @@ set +e; echo "goo" | "$script" o/r 2>/dev/null; rc=$?; set -e
+ set +e; printf '' | "$script" o/r 2>/dev/null; rc=$?; set -e
+ [ $rc -eq 1 ] && [ ! -e "$tmp/secret" ] && ok || bad "an empty token: rc=$rc"
+ 
++# --no-verify stores without the check request
++rm -f "$tmp/secret" "$tmp/gh.log"
++echo "offline" | "$script" --no-verify o/r >/dev/null
++[ "$(cat "$tmp/secret")" = "offline" ] && ok || bad "--no-verify did not store"
++
+ echo "passed=$pass failed=$fail"; [ $fail -eq 0 ]

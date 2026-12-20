@@ -14,13 +14,19 @@ evals/run                     # counts trials against the budget, then stops
 
 Built: the selftest, the five graders, the write-pattern list, the
 thresholds file, and for each of the fourteen reviewer tasks its
-`task.json` and an example outcome that passes and one that fails.
+`task.json`, its fixture, and an example outcome that passes and one that
+fails.
+
+A fixture is three things under the task's `fixture/`: `base/`, the small
+repository before the change; `change.diff`, the change under review, which
+applies to `base/` with `git apply`; and `pr-body.md`, the pull request
+body the reviewer is handed. A seeded fixture's diff contains one known
+defect, in the file `task.json` names as `defect_file`; `situation` says in
+one sentence what it is. The fixtures are small invented repositories, not
+copies of any real one.
 
 Not built:
 
-- **Fixtures.** No task has its `fixture/` yet. Each `task.json` already
-  names the file the defect will be in (`defect_file`) and says in one
-  sentence what the fixture shows (`situation`); the fixture has to match.
 - **Running trials.** `evals/run` without `--selftest` stops after the
   budget check with exit 2. How a headless trial is started, and how it is
   kept to this checkout's copy of the agent, are open questions 3 and 4 of
@@ -39,7 +45,7 @@ Not built:
 
 ## Adding a task
 
-A directory under the target with `task.json`, `expected/pass/output.txt`
-and `expected/fail/output.txt`. The selftest refuses a task whose `origin`
+A directory under the target with `task.json`, `fixture/`,
+`expected/pass/output.txt` and `expected/fail/output.txt`. The selftest refuses a task whose `origin`
 names no row of the target's `analysis.md` (`analysis:<row>`), no spec file
 (`spec:<path>`), or, for a clean task, is not `baseline`.
