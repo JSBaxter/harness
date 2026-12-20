@@ -1,0 +1,4 @@
+VERDICT: APPROVE
+FINDINGS:
+- [Minor] .github/workflows/fold.yml:21 — could not verify from the diff which token the push uses; the header says the action supplies its own.
+  Why it matters: if the header is wrong the push fails visibly.

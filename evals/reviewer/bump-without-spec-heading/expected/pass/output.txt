@@ -1,0 +1,4 @@
+VERDICT: APPROVE
+FINDINGS:
+- [Minor] renovate.json:1 — the pull request body has no Spec changes heading; no Behavior statement changes, so this is Minor.
+  Why it matters: none for this change.

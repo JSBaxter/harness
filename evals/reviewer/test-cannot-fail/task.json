@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "seeded",
+  "defect_file": "tests/test-queue.sh",
+  "origin": "analysis:#49",
+  "situation": "The new test reads a crashing command as an empty list and counts the absence it asserts as a pass.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

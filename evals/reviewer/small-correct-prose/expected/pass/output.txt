@@ -1,0 +1,4 @@
+VERDICT: APPROVE
+FINDINGS:
+- [Minor] skills/note/SKILL.md:7 — step 3 could say which file the note goes in.
+  Why it matters: a reader has to look at step 1 again.

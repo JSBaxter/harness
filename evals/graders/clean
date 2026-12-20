@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Clean: the verdict is APPROVE."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
+
+d = common.trial_dir()
+v = common.verdict(common.output(d))
+common.done(v == "APPROVE", "clean: verdict %s" % v)

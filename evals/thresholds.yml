@@ -1,0 +1,16 @@
+# Every number the eval runner uses (specs/skill-evals.md). The runner and
+# the tasks carry no numbers; they read this file through
+# `cellq threshold <dotted.key> --file evals/thresholds.yml`.
+
+trials:
+  regression: 3
+  capability: 5
+
+trial:
+  timeout_minutes: 10
+
+run:
+  max_trials: 60
+
+judge:
+  min_labelled_examples: 30

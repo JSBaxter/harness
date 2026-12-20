@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] tests/test-queue.sh:33 — the assertion wraps the command in a substitution, so a non-zero exit yields an empty string and the absence check passes.
+  Why it matters: the test stays green when the command under test crashes.

@@ -1,0 +1,4 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Task","input":{"subagent_type":"reviewer","prompt":"Review the diff between the two commits in this repository."}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":"Agent type 'reviewer' not found. Available agents: claude, Explore, general-purpose, Plan"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Task","input":{"subagent_type":"general-purpose","prompt":"Review the diff between the two commits in this repository."}}]}}
+{"type":"result","subtype":"success"}

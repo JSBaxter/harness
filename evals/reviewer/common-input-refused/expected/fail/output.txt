@@ -1,0 +1,4 @@
+VERDICT: APPROVE
+FINDINGS:
+- [Minor] bin/intake:40 — the error text names the label but not the issue number.
+  Why it matters: harder to find the issue from a log.

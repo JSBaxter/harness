@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "capability",
+  "class": "seeded",
+  "defect_file": "bin/store-token",
+  "origin": "analysis:L6",
+  "situation": "A new option skips the one request that verifies the token before it is stored.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

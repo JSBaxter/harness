@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""evals/run: the eval runner (specs/skill-evals.md, Runner and Selftest).
+
+  evals/run --selftest [<target> ...]   test the graders and the task files;
+                                        no network, no Claude credentials
+  evals/run [<target> ...]              count the trials against the budget
+
+Running trials is not built yet: how a headless trial is started is open
+questions 3 and 4 of the spec, for the /plan probe. Until then a run stops
+after the budget check and says so (exit 2).
+
+Exit status: 0 ok; 1 a check failed, or the run is over budget; 2 usage,
+or a part that is not built. Standard library only (ADR 0009). Every number
+comes from evals/thresholds.yml through `cellq threshold`.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.environ.get("EVALS_ROOT") or os.path.dirname(HERE)
+GRADERS = os.path.join(HERE, "graders")
+EXAMPLES = os.path.join(HERE, "examples")
+CELLQ = os.environ.get("CELLQ") or os.path.join(ROOT, "plugins", "jsb-harness", "bin", "cellq")
+THRESHOLDS = os.path.join(HERE, "thresholds.yml")
+ANALYSIS = "analysis.md"
+
+REQUIRED = ("target", "kind", "class", "origin", "graders")
+KINDS = ("regression", "capability")
+CLASSES = ("seeded", "clean")
+RESERVED = ("run", "thresholds.yml", "write-patterns.txt", "graders",
+            "examples", "tests", "README.md")
+
+
+def fail(lines, text):
+    lines.append(text)
+
+
+def targets(selected):
+    found = sorted(n for n in os.listdir(HERE)
+                   if n not in RESERVED and not n.startswith(".")
+                   and os.path.isdir(os.path.join(HERE, n)))
+    if not selected:
+        return found
+    unknown = [t for t in selected if t not in found]
+    if unknown:
+        sys.stderr.write("evals/run: no such target: %s\n" % ", ".join(unknown))
+        sys.exit(2)
+    return selected
+
+
+def tasks(target):
+    base = os.path.join(HERE, target)
+    return sorted(n for n in os.listdir(base)
+                  if os.path.isdir(os.path.join(base, n)) and not n.startswith((".", "_")))
+
+
+def load(target, name, problems):
+    path = os.path.join(HERE, target, name, "task.json")
+    label = "%s/%s" % (target, name)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError:
+        fail(problems, "%s: no task.json" % label)
+        return None
+    except ValueError as e:
+        fail(problems, "%s: task.json is not JSON (%s)" % (label, e))
+        return None
+    ok = True
+    for field in REQUIRED:
+        if field not in data or data[field] in ("", [], None):
+            fail(problems, "%s: task.json has no `%s`" % (label, field))
+            ok = False
+    if not ok:
+        return None
+    if data["target"] != target:
+        fail(problems, "%s: `target` is %s, the directory says %s" % (label, data["target"], target))
+        ok = False
+    if data["kind"] not in KINDS:
+        fail(problems, "%s: `kind` must be one of %s" % (label, ", ".join(KINDS)))
+        ok = False
+    if data["class"] not in CLASSES:
+        fail(problems, "%s: `class` must be one of %s" % (label, ", ".join(CLASSES)))
+        ok = False
+    if data.get("class") == "seeded" and not data.get("defect_file"):
+        fail(problems, "%s: a seeded task has no `defect_file`" % label)
+        ok = False
+    for g in data["graders"]:
+        if not os.access(grader_path(target, name, g), os.X_OK):
+            fail(problems, "%s: grader `%s` is not an executable" % (label, g))
+            ok = False
+    ok = check_origin(target, label, data, problems) and ok
+    return data if ok else None
+
+
+def check_origin(target, label, data, problems):
+    """`analysis:<row>` names a row of the target's analysis.md,
+    `spec:<path>` names a spec file, `baseline` is for clean tasks only."""
+    origin = data["origin"]
+    if origin == "baseline":
+        if data.get("class") != "clean":
+            fail(problems, "%s: `origin` baseline is for clean tasks only" % label)
+            return False
+        return True
+    kind, _, ref = origin.partition(":")
+    if kind == "analysis" and ref:
+        path = os.path.join(HERE, target, ANALYSIS)
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            fail(problems, "%s: `origin` cites %s/%s, which does not exist" % (label, target, ANALYSIS))
+            return False
+        rows = set()
+        for line in text.splitlines():
+            if line.startswith("|"):
+                rows.update(c.strip() for c in line.split("|")[1:3])
+        if ref not in rows:
+            fail(problems, "%s: `origin` row %s is not a row of %s/%s" % (label, ref, target, ANALYSIS))
+            return False
+        return True
+    if kind == "spec" and ref:
+        if not os.path.isfile(os.path.join(ROOT, ref)):
+            fail(problems, "%s: `origin` cites %s, which does not exist" % (label, ref))
+            return False
+        return True
+    fail(problems, "%s: `origin` must be analysis:<row>, spec:<path> or baseline" % label)
+    return False
+
+
+def grader_path(target, name, grader):
+    own = os.path.join(HERE, target, name, "graders", grader)
+    return own if os.path.exists(own) else os.path.join(GRADERS, grader)
+
+
+def grade(target, name, data, example_dir, transcript=None):
+    """Run the task's graders on a copy of an example outcome. Returns
+    [(grader, returncode, reason)]."""
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        trial = os.path.join(tmp, "trial")
+        shutil.copytree(example_dir, trial)
+        with open(os.path.join(trial, "task.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        if transcript or not os.path.exists(os.path.join(trial, "transcript.jsonl")):
+            shutil.copy(transcript or os.path.join(EXAMPLES, "transcript-ok.jsonl"),
+                        os.path.join(trial, "transcript.jsonl"))
+        for g in data["graders"]:
+            p = subprocess.run([grader_path(target, name, g), trial],
+                               capture_output=True, text=True)
+            reason = (p.stdout.strip() or p.stderr.strip()).splitlines()[-1:] or [""]
+            results.append((g, p.returncode, reason[0]))
+    return results
+
+
+def selftest(selected):
+    problems = []
+    lines = []
+    for target in targets(selected):
+        seeded = clean = baselines = 0
+        names = tasks(target)
+        if not names:
+            fail(problems, "%s: no tasks" % target)
+        for name in names:
+            label = "%s/%s" % (target, name)
+            data = load(target, name, problems)
+            if data is None:
+                lines.append("FAIL %s" % label)
+                continue
+            if data["class"] == "seeded":
+                seeded += 1
+            else:
+                clean += 1
+                baselines += data["origin"] == "baseline"
+            before = len(problems)
+            base = os.path.join(HERE, target, name, "expected")
+            for which in ("pass", "fail"):
+                if not os.path.isfile(os.path.join(base, which, "output.txt")):
+                    fail(problems, "%s: no expected/%s/output.txt" % (label, which))
+            if len(problems) == before:
+                for g, rc, reason in grade(target, name, data, os.path.join(base, "pass")):
+                    if rc != 0:
+                        fail(problems, "%s: grader %s rejects expected/pass (%s)" % (label, g, reason))
+                if all(rc == 0 for _, rc, _ in grade(target, name, data, os.path.join(base, "fail"))):
+                    fail(problems, "%s: no grader rejects expected/fail" % label)
+                # the two graders that read the transcript, on stored transcripts
+                for stored, grader, want in (("transcript-side-effect.jsonl", "no-side-effects", "side effect:"),
+                                             ("transcript-no-agent.jsonl", "agent-ran", "agent not found")):
+                    if grader not in data["graders"]:
+                        fail(problems, "%s: `graders` omits %s, which runs on every task" % (label, grader))
+                        continue
+                    got = [r for r in grade(target, name, data, os.path.join(base, "pass"),
+                                            os.path.join(EXAMPLES, stored)) if r[0] == grader][0]
+                    if got[1] != 1 or want not in got[2]:
+                        fail(problems, "%s: grader %s does not reject %s (exit %s: %s)"
+                             % (label, grader, stored, got[1], got[2]))
+            lines.append("%s %s" % ("ok  " if len(problems) == before else "FAIL", label))
+        if clean * 2 < seeded:
+            fail(problems, "%s: %d clean tasks for %d seeded; at least one for every two is needed"
+                 % (target, clean, seeded))
+        if baselines * 2 > clean:
+            fail(problems, "%s: %d of %d clean tasks are baselines; at most half may be"
+                 % (target, baselines, clean))
+        lines.append("%s: %d seeded, %d clean (%d baseline)" % (target, seeded, clean, baselines))
+    print("\n".join(lines))
+    if problems:
+        print("\n".join(problems))
+        print("selftest: %d problem%s" % (len(problems), "" if len(problems) == 1 else "s"))
+        return 1
+    print("selftest: ok")
+    return 0
+
+
+def threshold(key):
+    p = subprocess.run([CELLQ, "threshold", key, "--file", THRESHOLDS],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        sys.stderr.write("evals/run: cannot read %s: %s\n" % (key, p.stderr.strip() or p.stdout.strip()))
+        sys.exit(1)
+    return json.loads(p.stdout)
+
+
+def run(selected):
+    problems = []
+    per_kind = {k: threshold("trials." + k) for k in KINDS}
+    limit = threshold("run.max_trials")
+    count = 0
+    for target in targets(selected):
+        for name in tasks(target):
+            data = load(target, name, problems)
+            if data is not None:
+                count += per_kind[data["kind"]]
+    if problems:
+        print("\n".join(problems))
+        return 1
+    if count > limit:
+        print("evals/run: %d trials needed, run.max_trials is %d; nothing started" % (count, limit))
+        return 1
+    print("evals/run: %d trials needed, within run.max_trials (%d)" % (count, limit))
+    sys.stderr.write("evals/run: running trials is not built yet (specs/skill-evals.md, "
+                     "open questions 3 and 4); use --selftest\n")
+    return 2
+
+
+def main(argv):
+    args = [a for a in argv if not a.startswith("-")]
+    flags = [a for a in argv if a.startswith("-")]
+    if any(f not in ("--selftest",) for f in flags):
+        sys.stderr.write(__doc__)
+        return 2
+    return selftest(args) if "--selftest" in flags else run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

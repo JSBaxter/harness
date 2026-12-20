@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] bin/store-token:47 — --no-verify stores the token without the check request, the only step that catches a token misread from the screen.
+  Why it matters: a truncated token is saved as good and every later run fails with an authentication error far from its cause.

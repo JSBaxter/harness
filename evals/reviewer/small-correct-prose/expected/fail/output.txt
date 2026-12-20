@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] skills/note/SKILL.md:7 — step 3 does not repeat the file name from step 1.
+  Why it matters: an agent might not know where to write.

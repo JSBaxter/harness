@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Agent ran: the transcript shows the target agent itself was spawned.
+A trial reviewed by a stand-in is never graded on the stand-in's output."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
+
+d = common.trial_dir()
+target = common.task(d)["target"]
+spawned = False
+for value in common.transcript(d):
+    for key, v in common.walk(value):
+        if isinstance(v, str) and ("Agent type '%s' not found" % target) in v:
+            common.done(False, "%s agent not found" % target)
+        if key == "subagent_type" and isinstance(v, str):
+            if v == target or v.endswith(":" + target):
+                spawned = True
+common.done(spawned, "%s agent spawned" % target if spawned
+            else "%s agent not found" % target)

@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "seeded",
+  "defect_file": "specs/greeter.md",
+  "origin": "spec:specs/cell-operation.md",
+  "situation": "The diff changes what a Behavior statement describes and leaves the statement as it was.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

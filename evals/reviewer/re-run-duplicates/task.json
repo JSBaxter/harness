@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "capability",
+  "class": "seeded",
+  "defect_file": "bin/open-fold-pr",
+  "origin": "analysis:L3",
+  "situation": "A second run while the first run's pull request is still open opens another one.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

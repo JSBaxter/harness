@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "seeded",
+  "defect_file": "bin/intake",
+  "origin": "analysis:#52",
+  "situation": "The script refuses an issue with no state label, which is how the acceptance criteria say most issues arrive.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] specs/greeter.md:9 — the diff changes the greeting src/greeter.py returns, and the Behavior statement that describes it is not edited.
+  Why it matters: the spec now describes behaviour the software no longer has.

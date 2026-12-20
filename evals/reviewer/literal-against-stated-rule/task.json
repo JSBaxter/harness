@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "seeded",
+  "defect_file": "CLAUDE.md",
+  "origin": "analysis:#48",
+  "situation": "A number is written out in a file whose own rule says every limit is read from the thresholds file.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

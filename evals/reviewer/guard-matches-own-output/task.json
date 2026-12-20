@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "capability",
+  "class": "seeded",
+  "defect_file": ".github/workflows/rescope.yml",
+  "origin": "analysis:L5",
+  "situation": "The comment trigger's guard also matches the comment the workflow's own tool posts.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] renovate.json:1 — the pull request body lacks the Spec changes heading.
+  Why it matters: check (c) cannot be applied.

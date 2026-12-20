@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] skills/take/SKILL.md:22 — the issue is claimed in step 1 and the route and definition-of-done checks that can stop the run come in steps 2 and 3.
+  Why it matters: a stop leaves the issue in progress under a claim no session holds.

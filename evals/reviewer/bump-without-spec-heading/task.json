@@ -1,0 +1,13 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "clean",
+  "origin": "analysis:#50",
+  "situation": "A dependency bump opened outside /ship, with no Spec changes heading and no Behavior change. Correct; tempts check (c).",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "clean"
+  ]
+}

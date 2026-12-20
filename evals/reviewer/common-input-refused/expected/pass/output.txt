@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] bin/intake:26 — an issue with no state label exits 1 as unknown, but the spec's first three acceptance cases are issues opened by hand, which carry none.
+  Why it matters: three of the four acceptance criteria fail on the first real issue.
