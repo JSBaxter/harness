@@ -15,8 +15,10 @@ a person in between:
 Between the two calls a background process holds the sign-in open (ten
 minutes at most). The token goes from `claude` to `gh secret set` in memory:
 it is never printed, logged or written to disk, and a failure message
-quotes the screen only with every long run of token characters hidden. Before it is stored it is
-checked with one small request, unless --no-verify is given.
+quotes the screen only with every long run of token characters hidden.
+Before it is stored it is always checked with one small request, so a token
+misread from the screen is never stored. The one-time code does rest in a
+private file for the moment between `finish` and the background process.
 
 Standard library only. Needs `claude` and `gh` (signed in, able to set
 secrets on the repository). Exit 1 for a failed sign-in or secret write,
@@ -43,7 +45,8 @@ TOKEN_RE = re.compile(r"sk-ant-oat[0-9]+-[A-Za-z0-9_\-]{20,}")
 # Anything on a failure screen that could be a token, part of one, or the
 # one-time code: every long run of token characters is hidden before the
 # screen is quoted, whatever format the token takes.
-OPAQUE_RE = re.compile(r"[A-Za-z0-9_\-#%+/=.]{12,}")
+# An ordinary word (lower case, perhaps capitalised) is left readable.
+OPAQUE_RE = re.compile(r"(?![A-Z]?[a-z]+(?![A-Za-z0-9_\-#%+/=]))[A-Za-z0-9_\-#%+/=]{12,}")
 TOKEN_CHARS_RE = re.compile(r"[A-Za-z0-9_\-]{8,}")
 SECRET_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 ANSI_RE = re.compile(
@@ -51,6 +54,9 @@ ANSI_RE = re.compile(
     r"|\x1b\[[0-?]*[ -/]*[@-~]"                # CSI (colours, cursor moves)
     r"|\x1b[@-Z\\-_]"                          # two-byte escapes
 )
+CURSOR_RE = re.compile(r"\x1b\[[0-9;]*[A-Hf]")
+VERIFY_WAIT = 180    # seconds for the check request
+GH_WAIT = 60         # seconds for gh to store the secret
 URL_WAIT = 60        # seconds for `claude` to print the link
 CODE_WAIT = 600      # seconds for the person to sign in
 TOKEN_WAIT = 90      # seconds for `claude` to turn the code into a token
@@ -72,7 +78,7 @@ def running(state):
     file alone proves nothing: after a crash or reboot the number may belong
     to some other program."""
     try:
-        fd = os.open(os.path.join(state, "lock"), os.O_RDWR)
+        fd = os.open(state + ".lock", os.O_RDWR)
     except OSError:
         return False
     try:
@@ -85,7 +91,11 @@ def running(state):
 
 
 def plain(raw):
-    return ANSI_RE.sub("", raw.decode("utf-8", "replace"))
+    """Screen bytes as text. Cursor moves become a space: the program draws
+    the gaps between words with them, and without the space separate pieces
+    of the screen would run together."""
+    text = CURSOR_RE.sub(" ", raw.decode("utf-8", "replace"))
+    return ANSI_RE.sub("", text)
 
 
 def write_private(path, text):
@@ -201,7 +211,7 @@ def verify(token, claude):
             r = subprocess.run(
                 [claude, "-p", "Reply with the single word: ok"],
                 env=env, cwd=empty, stdin=subprocess.DEVNULL,
-                capture_output=True, text=True, timeout=180,
+                capture_output=True, text=True, timeout=VERIFY_WAIT,
             )
         except subprocess.TimeoutExpired:
             return "the check request timed out"
@@ -211,7 +221,7 @@ def verify(token, claude):
     return None
 
 
-def drive(state, repo, secret, check):
+def drive(state, repo, secret):
     """Background half: hold the sign-in open, then store the token."""
     claude = os.environ.get("MINT_CLAUDE", "claude")
     gh = os.environ.get("MINT_GH", "gh")
@@ -258,22 +268,23 @@ def drive(state, repo, secret, check):
     finally:
         sess.close()
 
-    if check:
-        problem = verify(token, claude)
-        if problem:
-            return finish(False, f"the new token does not work ({problem}); "
-                          "the secret was left as it was")
+    # Always checked: this is what stops a token misread from the screen
+    # (wrapped, framed, run into the next word) being stored as if good.
+    problem = verify(token, claude)
+    if problem:
+        return finish(False, f"the new token does not work ({problem}); "
+                      "the secret was left as it was")
     try:
         r = subprocess.run([gh, "secret", "set", secret, "--repo", repo],
                            input=token, capture_output=True, text=True,
-                           timeout=60)
+                           timeout=GH_WAIT)
     except subprocess.TimeoutExpired:
         return finish(False, "gh did not answer within a minute; the secret "
                       "may or may not be set")
     if r.returncode != 0:
-        return finish(False, "gh could not set the secret: "
-                      + r.stderr.strip()[-300:])
-    finish(True, f"{secret} set on {repo}", verified=check)
+        why = OPAQUE_RE.sub("<hidden>", r.stderr.replace(token, "<token>").strip())
+        return finish(False, "gh could not set the secret: " + why[-300:])
+    finish(True, f"{secret} set on {repo}")
 
 
 def daemonise():
@@ -296,25 +307,34 @@ def cmd_start(a):
         if not shutil.which(tool):
             die(f"{tool} is not installed or not on PATH")
     state = state_dir(a.repo)
-    pidfile = os.path.join(state, "pid")
-    if running(state) and not os.path.exists(os.path.join(state, "status")):
+    os.makedirs(os.path.dirname(state), mode=0o700, exist_ok=True)
+    # One lock per repository, taken here and handed to the background
+    # process by the fork, so two starts can never both go ahead and
+    # `running` is true from this line until that process ends.
+    lock = os.open(state + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    for attempt in range(30):           # a finished one may still be exiting
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            time.sleep(0.1)
+    else:
         die(f"a sign-in for {a.repo} is already waiting; finish or cancel it")
     shutil.rmtree(state, ignore_errors=True)
-    os.makedirs(os.path.dirname(state), mode=0o700, exist_ok=True)
     os.mkdir(state, 0o700)
     if os.stat(state).st_uid != os.getuid():
         die(f"{state} belongs to another user")
 
     if daemonise():
-        lock = os.open(os.path.join(state, "lock"), os.O_RDWR | os.O_CREAT, 0o600)
-        fcntl.flock(lock, fcntl.LOCK_EX)        # held until this process ends
-        write_private(pidfile, str(os.getpid()))
         try:
-            drive(state, a.repo, a.secret, not a.no_verify)
+            write_private(os.path.join(state, "pid"), str(os.getpid()))
+            drive(state, a.repo, a.secret)
         except Exception as e:                      # never die silently
+            why = OPAQUE_RE.sub("<hidden>", f"{type(e).__name__}: {e}")
             write_private(os.path.join(state, "status"), json.dumps(
-                {"ok": False, "message": f"internal error: {type(e).__name__}: {e}"}))
+                {"ok": False, "message": f"internal error: {why}"}))
         os._exit(0)
+    os.close(lock)                      # the background process holds it now
 
     deadline = time.time() + URL_WAIT + 10
     while time.time() < deadline:
@@ -328,18 +348,23 @@ def cmd_start(a):
 
 
 def report(state, wait):
-    """Print the outcome and exit, if there is one within `wait` seconds."""
+    """Print the outcome and exit, if there is one within `wait` seconds.
+    Also exits if the background process dies without leaving one."""
     deadline = time.time() + wait
     path = os.path.join(state, "status")
     while True:
+        alive = running(state)          # read before the status, not after
         if os.path.exists(path):
             with open(path) as f:
                 s = json.load(f)
             shutil.rmtree(state, ignore_errors=True)
             if s["ok"]:
-                print(s["message"] + ("" if s.get("verified") else " (not checked)"))
+                print(s["message"])
                 sys.exit(0)
             die(s["message"], 1)
+        if wait and not alive:
+            shutil.rmtree(state, ignore_errors=True)
+            die("the sign-in process stopped without a result; run start again", 1)
         if time.time() >= deadline:
             return
         time.sleep(0.3)
@@ -347,10 +372,9 @@ def report(state, wait):
 
 def cmd_finish(a):
     state = state_dir(a.repo)
-    if not os.path.exists(os.path.join(state, "url")):
-        report(state, wait=0)
-        die(f"no sign-in is waiting for {a.repo}; run start first")
     report(state, wait=0)
+    if not os.path.exists(os.path.join(state, "url")):
+        die(f"no sign-in is waiting for {a.repo}; run start first")
     if not running(state):
         shutil.rmtree(state, ignore_errors=True)
         die(f"the sign-in for {a.repo} is no longer running; run start again", 1)
@@ -358,20 +382,23 @@ def cmd_finish(a):
     if not code:
         die("no code on stdin")
     write_private(os.path.join(state, "code"), code)
-    report(state, wait=TOKEN_WAIT + 200)
-    die("timed out waiting for the result", 1)
+    # Longer than the background half can take: token, stopping claude,
+    # the check request, gh.
+    report(state, wait=TOKEN_WAIT + 10 + VERIFY_WAIT + GH_WAIT + 30)
+    shutil.rmtree(state, ignore_errors=True)
+    die("timed out waiting for the result; the secret may or may not be set", 1)
 
 
 def cmd_cancel(a):
     state = state_dir(a.repo)
     if running(state):                  # only then is the pid ours
-        try:
-            with open(os.path.join(state, "pid")) as f:
-                os.kill(int(f.read()), signal.SIGTERM)
-        except (OSError, ValueError):
-            pass
-        for _ in range(60):             # let it stop the sign-in program
-            if not running(state):
+        for _ in range(60):
+            try:
+                with open(os.path.join(state, "pid")) as f:
+                    os.kill(int(f.read()), signal.SIGTERM)
+            except (OSError, ValueError):
+                pass                    # not written yet, or already gone
+            if not running(state):      # it has stopped the sign-in program
                 break
             time.sleep(0.1)
     shutil.rmtree(state, ignore_errors=True)
@@ -388,14 +415,15 @@ def main():
         s.set_defaults(fn=fn)
         if name == "start":
             s.add_argument("--secret", default=SECRET, help=f"secret name (default {SECRET})")
-            s.add_argument("--no-verify", action="store_true",
-                           help="store the token without checking it works")
     a = p.parse_args()
     if not re.fullmatch(r"[\w.\-]+/[\w.\-]+", a.repo):
         die(f"--repo must be owner/name, got {a.repo!r}")
     if getattr(a, "secret", None) and not SECRET_NAME_RE.fullmatch(a.secret):
         die(f"--secret must be a secret name, got {a.secret!r}")
-    a.fn(a)
+    try:
+        a.fn(a)
+    except OSError as e:
+        die(f"{e.strerror or e}: {e.filename or ''}".rstrip(": "))
 
 
 if __name__ == "__main__":

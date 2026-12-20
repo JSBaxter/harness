@@ -40,7 +40,11 @@ another repository, which `specs/project-creation.md` already rules out.
 ## Consequences
 
 - No token file is needed on the machine, and the token is never printed
-  or written to disk.
+  or written to disk. The one-time code rests in a private file for the
+  moment between `finish` and the background process.
+- Every token is checked with one request before it is stored, with no way
+  to skip it: reading a token off a screen can go wrong, and the check is
+  what keeps a misread one out of the repository.
 - Each repository has its own token, so one can lapse or leak without
   touching the rest. There are more tokens in existence, and no known way to
   revoke a single one before its year is up.

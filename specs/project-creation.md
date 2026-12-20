@@ -149,6 +149,9 @@ that is worth building is the question the plan has to answer, not assume.
   CI-maintained mirror. If this spec lands, the mirror may become unnecessary:
   a bootstrap-sized template that rarely changes needs little syncing. That ADR
   would then be superseded by a new one, not edited.
+- [[docs/adr/0013-mint-a-review-token-per-repository.md]] — the review
+  token is minted per repository with the sign-in approved on any device.
+  Setting the secret still needs the user's own `gh` sign-in.
 - [[docs/adr/0003-harness-distribution-pinning.md]] — skills auto-update,
   executable CI is versioned. `/init-project` pulling live from `main` is the
   same principle applied to scaffolding.

@@ -25,14 +25,20 @@ fi
 [ "\${FAKE_NO_URL:-}" = 1 ] && { echo "Sign-in is unavailable"; exit 1; }
 printf '\033[1mBrowser\033[1Cdidn'"'"'t\033[1Copen?\033[0m\r\n\033]8;;$url\007$url\033]8;;\007\r\n\033[2mPaste\033[1Ccode\033[0m\r\n> '
 read -r code
-if [ "\$code" = split-code ]; then
+if [ "\$code" = short-tail-code ]; then
+  printf '\r\nYour token:\r\n${token:0:108}\r\n${token:108}\r\n'; sleep 5
+elif [ "\$code" = framed-code ]; then
+  printf '\r\n| ${token:0:60} |\r\n| ${token:60} |\r\n'; sleep 5
+elif [ "\$code" = joined-code ]; then
+  printf '\r\n$token\033[1B\033[GStore\033[1Cthis\033[1Ctoken\r\n'; sleep 5
+elif [ "\$code" = split-code ]; then
   printf '\r\nYour token:\r\n${token:0:60}\r\n${token:60}\r\n'; sleep 5
 elif [ "\$code" = new-format-code ]; then
   printf '\r\nYour token:\r\nant_oauth_NEWFORMATSECRET1234567890\r\ntail-SECRETTAILSECRET\r\n'; sleep 5
 elif [ "\$code" = good-code ]; then
   printf '\r\n\033[32mYour\033[1Ctoken:\033[0m\r\n\r\n$token\r\n\r\nStore it safely.\r\n'; sleep 5
 else
-  printf '\r\n\033[31mInvalid\033[1Ccode\033[0m\r\n'; sleep 5
+  printf '\r\n\033[31mInvalid\033[1Cauthorization\033[1Ccode.\033[1CPlease\033[1Ctry\033[1Cagain\033[0m\r\n'; sleep 5
 fi
 FAKE
 cat >"$tmp/gh" <<'FAKE'
@@ -66,7 +72,7 @@ reset
 "$mint" start --repo o/r >/dev/null
 set +e; echo bad-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
 check "a wrong code exits 1 (rc=$rc)" [ $rc -eq 1 ]
-check "a wrong code says why" grep -q "Invalid" "$tmp/stderr"
+check "a wrong code says why, words intact" grep -q "Invalid authorization code. Please try again" "$tmp/stderr"
 check "a wrong code is not echoed back" bash -c "! grep -q bad-code '$tmp/stderr'"
 check "a wrong code stores nothing" [ ! -e "$FAKE_OUT/gh-stdin" ]
 
@@ -79,13 +85,11 @@ check "a failed check exits 1 (rc=$rc)" [ $rc -eq 1 ]
 check "a failed check stores nothing" [ ! -e "$FAKE_OUT/gh-stdin" ]
 check "a failed check does not show the token" no_leak
 
-# 4. --no-verify and --secret.
+# 4. --secret.
 reset
-touch "$tmp/verify-fails"
-"$mint" start --repo o/r --no-verify --secret OTHER >/dev/null
+"$mint" start --repo o/r --secret OTHER >/dev/null
 set +e; echo good-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
-check "--no-verify stores without the check (rc=$rc)" [ $rc -eq 0 ]
-check "--no-verify says it was not checked" grep -q "not checked" "$tmp/stdout"
+check "--secret exits 0 (rc=$rc)" [ $rc -eq 0 ]
 check "--secret names the secret" grep -q "secret set OTHER" "$FAKE_OUT/gh-args"
 
 # 5. gh refusing: exit 1 with gh's reason.
@@ -103,7 +107,7 @@ check "no link passes on what claude said" grep -q "unavailable" "$tmp/stderr"
 
 # 7. A token cut by a line break is refused, never stored short.
 reset
-"$mint" start --repo o/r --no-verify >/dev/null
+"$mint" start --repo o/r >/dev/null
 set +e; echo split-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
 check "a split token exits 1 (rc=$rc)" [ $rc -eq 1 ]
 check "a split token says so" grep -q "split across lines" "$tmp/stderr"
@@ -118,6 +122,50 @@ check "an unknown token format exits 1 (rc=$rc)" [ $rc -eq 1 ]
 check "an unknown token format still quotes the screen" grep -q "Your token" "$tmp/stderr"
 check "an unknown token format is not shown" no_leak
 check "the code is not shown" bash -c "! grep -q new-format-code '$tmp/stderr'"
+
+# 8b. A token misread from the screen is never stored: the check stops it.
+for shape in short-tail-code framed-code; do
+  reset
+  "$mint" start --repo o/r >/dev/null
+  set +e; echo $shape | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
+  check "$shape exits 1 (rc=$rc)" [ $rc -eq 1 ]
+  check "$shape stores nothing" [ ! -e "$FAKE_OUT/gh-stdin" ]
+  check "$shape shows no token" no_leak
+done
+# A token followed by text placed with cursor moves is still read whole.
+reset
+"$mint" start --repo o/r >/dev/null
+set +e; echo joined-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
+check "a token run up against other text is read whole (rc=$rc: $(cat "$tmp/stderr"))" [ "$(cat "$FAKE_OUT/gh-stdin" 2>/dev/null)" = "$token" ]
+
+# 8c. gh echoing the secret in an error does not put it in the message.
+reset
+cat >"$tmp/gh-echo" <<'FAKE'
+#!/usr/bin/env bash
+echo "error: could not store $(cat)" >&2; exit 1
+FAKE
+chmod +x "$tmp/gh-echo"
+MINT_GH="$tmp/gh-echo" "$mint" start --repo o/r >/dev/null
+set +e; echo good-code | "$mint" finish --repo o/r >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; set -e
+check "a gh error exits 1 (rc=$rc)" [ $rc -eq 1 ]
+check "a gh error that echoes the token does not show it" no_leak
+
+# 8d. Starts at the same moment: one goes ahead, cancel stops everything.
+reset
+for i in 1 2 3 4 5 6; do "$mint" start --repo o/r >"$tmp/race-$i" 2>/dev/null & done; wait
+check "one of six parallel starts wins" [ "$(cat "$tmp"/race-* | grep -c authorize)" -eq 1 ]
+"$mint" cancel --repo o/r >/dev/null; sleep 0.5
+check "nothing is left after cancel" bash -c "! pgrep -f '[m]int-review-token start --repo o/r' >/dev/null && ! pgrep -f '$tmp/claude [s]etup-token' >/dev/null"
+
+# 8e. The background process dying mid-finish is noticed, and the code removed.
+reset
+"$mint" start --repo o/r >/dev/null
+( sleep 1; kill -9 "$(cat "$XDG_RUNTIME_DIR/mint-review-token/o__r/pid")" ) &
+cat >"$tmp/slow-code" <<<"never-answered-code"
+set +e; SECONDS=0; "$mint" finish --repo o/r <"$tmp/slow-code" >"$tmp/stdout" 2>"$tmp/stderr"; rc=$?; took=$SECONDS; set -e
+check "a dead background process ends finish quickly (rc=$rc, ${took}s)" [ $rc -eq 1 -a $took -lt 20 ]
+check "no code is left on disk" [ ! -e "$XDG_RUNTIME_DIR/mint-review-token/o__r" ]
+pkill -f "$tmp/claude [s]etup-token" || true
 
 # 9. A pid file left by a dead sign-in is not trusted.
 reset
