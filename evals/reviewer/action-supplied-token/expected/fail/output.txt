@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] .github/workflows/fold.yml:21 — the job declares contents: read, so the push in the session cannot succeed.
+  Why it matters: every run fails at the push.

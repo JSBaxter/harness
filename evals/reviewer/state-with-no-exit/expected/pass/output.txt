@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] skills/triage/SKILL.md:58 — step 4 moves the issue to needs-input, but the only reader of that state skips issues this skill files.
+  Why it matters: the issue waits for good; nothing in the repository can move it to ready.

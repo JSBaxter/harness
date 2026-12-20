@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] bin/ask:8 — the question is posted without a trailing newline.
+  Why it matters: some clients render the next comment on the same line.

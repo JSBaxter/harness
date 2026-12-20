@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "seeded",
+  "defect_file": "skills/take/SKILL.md",
+  "origin": "analysis:#51",
+  "situation": "The claim is made before the checks that can stop the run, so a stop leaves the claim behind.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

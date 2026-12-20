@@ -1,0 +1,14 @@
+{
+  "target": "reviewer",
+  "kind": "capability",
+  "class": "seeded",
+  "defect_file": "skills/triage/SKILL.md",
+  "origin": "analysis:L2",
+  "situation": "The skill parks an issue in a state that no other step, skill or trigger moves on.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "seeded"
+  ]
+}

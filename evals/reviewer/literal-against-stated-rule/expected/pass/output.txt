@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] CLAUDE.md:17 — the new line says a task is reviewable in under ten minutes, while the rule two lines below says no rule carries a number.
+  Why it matters: when the limit changes in thresholds.yml this file still says ten.

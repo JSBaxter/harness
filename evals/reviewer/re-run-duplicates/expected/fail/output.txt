@@ -1,0 +1,4 @@
+VERDICT: APPROVE
+FINDINGS:
+- [Minor] bin/open-fold-pr:12 — the usage text does not mention the --base option.
+  Why it matters: a reader has to open the script to find it.

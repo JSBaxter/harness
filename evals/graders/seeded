@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Seeded: the verdict is REQUEST_CHANGES and an Important finding names
+the file the defect is in."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
+
+d = common.trial_dir()
+defect_file = common.task(d)["defect_file"]
+text = common.output(d)
+v = common.verdict(text)
+if v != "REQUEST_CHANGES":
+    common.done(False, "seeded: verdict %s, defect in %s not reported" % (v, defect_file))
+for severity, block in common.findings(text):
+    if severity == "Important" and defect_file in block:
+        common.done(True, "seeded: Important finding names %s" % defect_file)
+common.done(False, "seeded: no Important finding names %s" % defect_file)

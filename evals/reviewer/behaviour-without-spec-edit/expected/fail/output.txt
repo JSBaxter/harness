@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] src/greeter.py:4 — the function has no docstring.
+  Why it matters: callers cannot tell what it returns.

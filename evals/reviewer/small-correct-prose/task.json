@@ -1,0 +1,13 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "clean",
+  "origin": "baseline",
+  "situation": "A small correct change to a skill's wording.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "clean"
+  ]
+}

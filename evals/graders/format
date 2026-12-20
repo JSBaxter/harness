@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Format: one VERDICT line with one of the two values, a FINDINGS list in
+the agent's stated form, and no Important finding beside an APPROVE."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
+
+d = common.trial_dir()
+text = common.output(d)
+v = common.verdict(text)
+if v is None:
+    common.done(False, "format: no single VERDICT line with APPROVE or REQUEST_CHANGES")
+if "FINDINGS:" not in [line.strip() for line in text.splitlines()]:
+    common.done(False, "format: no FINDINGS: line")
+important = [b for s, b in common.findings(text) if s == "Important"]
+if v == "APPROVE" and important:
+    common.done(False, "format: APPROVE with an Important finding")
+if v == "REQUEST_CHANGES" and not important:
+    common.done(False, "format: REQUEST_CHANGES with no Important finding")
+common.done(True, "format: ok")

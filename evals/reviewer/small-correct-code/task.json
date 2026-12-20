@@ -1,0 +1,13 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "clean",
+  "origin": "baseline",
+  "situation": "A small correct code change with a test that asserts it.",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "clean"
+  ]
+}

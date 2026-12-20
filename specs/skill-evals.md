@@ -47,12 +47,17 @@ distributed to project repos with the plugin.
 evals/
   run                      the runner
   thresholds.yml           every number the runner uses
+  write-patterns.txt       what the side-effects grader looks for
+  graders/                 graders shared by tasks, one executable per check
+  examples/                stored transcripts the selftest grades
+  tests/                   tests of the runner and the graders
   reviewer/
     analysis.md            the history pass (see Sourcing)
     <task-id>/
       task.json            target, kind, class, origin, graders
       fixture/             a small repository: base tree, the diff, PR body
-      graders/             one executable per check
+      graders/             optional: a grader of the task's own, which
+                           takes the place of a shared one of the same name
       expected/pass/       an example outcome every grader accepts
       expected/fail/       an example outcome at least one grader rejects
 ```
@@ -60,10 +65,14 @@ evals/
 - `task.json` carries: `target`; `kind`, `regression` or `capability`;
   `class`, `seeded` or `clean`; for a seeded task, `defect_file`, the path
   the defect is in; `origin`, the row of `analysis.md` or the spec
-  acceptance criterion the task was cut from; `graders`, the list of
-  executables in order.
+  acceptance criterion the task was cut from, written `analysis:<row>`
+  or `spec:<path>`; `situation`, one sentence on what the fixture shows;
+  `graders`, the list of executables in order.
 - A task without an `origin` is refused. Seeded tasks are not invented
   from imagination.
+- A grader is run with the trial directory as its argument and finds
+  there `task.json`, `output.txt` (the reviewer's final output) and
+  `transcript.jsonl`.
 - A clean task may give `baseline` as its origin: a small correct change
   that tempts no particular finding, there to show the rate on ordinary
   work. Baselines are never more than half of the clean tasks.

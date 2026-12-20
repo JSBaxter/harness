@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] .github/workflows/rescope.yml:14 — the issue_comment guard matches the question comment the adapter posts under the owner's token.
+  Why it matters: the workflow restarts on its own output and asks the same question again, one session each time.

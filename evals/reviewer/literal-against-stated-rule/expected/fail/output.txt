@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] thresholds.yml:9 — the review limit has no comment explaining its unit.
+  Why it matters: a reader may take it for seconds.

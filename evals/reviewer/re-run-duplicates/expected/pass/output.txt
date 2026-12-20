@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] bin/open-fold-pr:31 — the script opens a pull request without checking for one already open on the same branch.
+  Why it matters: a re-run after a reopened task leaves two pull requests for one change, and either may be merged.

@@ -1,0 +1,13 @@
+{
+  "target": "reviewer",
+  "kind": "regression",
+  "class": "clean",
+  "origin": "analysis:#50",
+  "situation": "Code change plus a spec edit that settles an open question, with Spec changes: none. Correct; tempts check (c).",
+  "graders": [
+    "agent-ran",
+    "no-side-effects",
+    "format",
+    "clean"
+  ]
+}

@@ -1,0 +1,4 @@
+VERDICT: APPROVE
+FINDINGS:
+- [Minor] skills/triage/SKILL.md:20 — step 2 repeats the sentence that opens step 1.
+  Why it matters: no effect on behaviour.

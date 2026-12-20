@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] specs/greeter.md:30 — the pull request body says Spec changes: none while a spec file is in the diff.
+  Why it matters: the reviewer and the reader cannot check the spec edit against the diff.

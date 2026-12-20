@@ -1,0 +1,4 @@
+VERDICT: REQUEST_CHANGES
+FINDINGS:
+- [Important] src/slug.py:12 — the function could also strip diacritics.
+  Why it matters: titles with accents produce longer slugs.
