@@ -46,6 +46,7 @@ distributed to project repos with the plugin.
 ```
 evals/
   run                      the runner
+  probe                    one trial by hand, to see the record it leaves
   thresholds.yml           every number the runner uses
   write-patterns.txt       what the side-effects grader looks for
   graders/                 graders shared by tasks, one executable per check
@@ -144,8 +145,11 @@ suite.
    it a git repository with the base tree and the diff as two commits, and
    runs Claude Code non-interactively so that the `reviewer` agent from
    this checkout reviews the diff, worded as the gate's first round words
-   it, under `trial.timeout_minutes`. A trial that times out is a fail
-   with the reason `timeout`.
+   it, under `trial.timeout_minutes`. Loaded from a checkout, the agent's
+   name carries the plugin's prefix: `jsb-harness:reviewer`. A trial that
+   times out is a fail with the reason `timeout`. A trial whose session
+   ends with its error flag set (not signed in, a refused request, an
+   outage) is `errored`: it says nothing about the reviewer.
 4. Saves the transcript beside the trial directory, then runs each grader
    with the trial directory as its argument. A trial passes when every
    grader exits 0.
@@ -193,6 +197,9 @@ suite.
   **catch rate** (seeded trials passed over seeded trials) and the
   **false alarm rate** (clean trials failed over clean trials). They are
   reported as two numbers and never combined into one.
+- An errored trial is counted on a line of its own, is left out of both
+  rates and of every task's pass count, and makes the run exit non-zero,
+  since a run with errored trials did not measure what it set out to.
 - A third line gives the count of trials that failed the side-effects
   grader. Such a trial is left out of both rates, so a reviewer that
   writes is never scored as a good or a bad judge.
@@ -240,6 +247,8 @@ this repository.
   exits non-zero, and the output names that task and the field.
 - `--selftest` after replacing one task's `expected/fail` with a copy of
   its `expected/pass`: exits non-zero, naming the task.
+- `evals/run` and `evals/probe` with `ANTHROPIC_API_KEY` set to any
+  value: each exits non-zero, names the variable, and creates no file.
 - `evals/run` with `run.max_trials` set to 1 in `evals/thresholds.yml`:
   exits non-zero before any trial directory is created, and the output
   contains the trial count and the limit.
@@ -282,7 +291,10 @@ this repository.
 ## Constraints
 
 - No API billing. Trials run on the Claude subscription, locally or with
-  the repository's `CLAUDE_CODE_OAUTH_TOKEN` in Actions.
+  the repository's `CLAUDE_CODE_OAUTH_TOKEN` in Actions. The runner and
+  the probe set up no credential of their own, and refuse to start when
+  `ANTHROPIC_API_KEY` is in the environment, because its presence alone
+  sends Claude Code to API billing.
 - Trials spend the same quota as real work. `run.max_trials` is the
   budget, and a run that would pass it does not start.
 - Bash and the Python standard library only, as ADR 0009 has it, until
@@ -313,7 +325,13 @@ Starter values for `evals/thresholds.yml`:
    catches and first-round misses but almost nothing on false alarms,
    because it has no gate runs and no human review comments. Default: one
    cell, named by James; nothing is copied out of it.
-3. How a local trial is made to match the gate. The gate spawns the
+3. Partly settled by a start-up probe (2026-12-21): `--plugin-dir` loads
+   the plugin headless and the session lists `jsb-harness:reviewer`; the
+   record is JSON lines whose last line carries the final text, an error
+   flag and subagent counts. Not yet seen, for want of a signed-in run:
+   how the spawn and the reviewer's own shell commands appear in the
+   record. `evals/probe` is the one run that shows them.
+   How a local trial is made to match the gate. The gate spawns the
    reviewer as a subagent inside claude-code-action; a trial spawns it
    from a headless local session. Default: the same agent file and the
    same first-round wording, with the remaining differences listed in

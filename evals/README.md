@@ -8,7 +8,22 @@ Contract: `specs/skill-evals.md`. Where the tasks came from:
 evals/run --selftest          # tests the graders and task files; offline
 bash evals/tests/test-run.sh  # tests the runner and the graders; offline
 evals/run                     # counts trials against the budget, then stops
+evals/probe                   # one real trial, by hand; see below
 ```
+
+## The probe
+
+`evals/probe` runs one fixture through the real reviewer and writes down
+what the record of that run looks like. It is the one step that needs a
+machine where Claude Code is signed in with the subscription. It uses that
+sign-in as it finds it and sets up nothing: no API key, no token. If
+`ANTHROPIC_API_KEY` is in the environment it refuses to start, since that
+variable alone sends Claude Code to API billing.
+
+It prints two paths. `transcript.jsonl` is the raw record and holds local
+paths and session ids, so it stays on the machine. `summary.txt` has the
+shape of the record and the reviewer's output with paths and ids left out,
+and is the file to share.
 
 ## What is here and what is not
 
@@ -33,6 +48,13 @@ Not built:
   the spec and need a live probe.
 
 ## Assumptions to check in that probe
+
+Seen already, from a run that started but was not signed in: the plugin
+loads from `--plugin-dir`; the agent is listed as `jsb-harness:reviewer`;
+the record is JSON lines; the last line has the final text, an `is_error`
+flag, `permission_denials` and `subagent_stats`.
+
+Still to see:
 
 - The transcript is JSON lines. `agent-ran` looks at any depth for a
   `subagent_type` equal to the target (or ending `:<target>`), and for the

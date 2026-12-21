@@ -174,6 +174,14 @@ echo "== run: within budget says trials are not built, exit 2"
 d=$(fresh within); run_in "$d"
 [ $rc -eq 2 ] && has "50 trials needed" && has "not built yet" && ok || bad "within: rc=$rc: $out"
 
+echo "== run: refuses to start with an API key in the environment"
+d=$(fresh apikey); before=$(find "$d" | sort | md5sum)
+set +e; out=$(ANTHROPIC_API_KEY=x "$d/run" 2>&1); rc=$?; set -e
+[ $rc -eq 1 ] && has "ANTHROPIC_API_KEY is set" && has "nothing started" && ok || bad "api key: rc=$rc: $out"
+[ "$before" = "$(find "$d" | sort | md5sum)" ] && ok || bad "a refused run created files"
+set +e; out=$(ANTHROPIC_API_KEY=x "$d/probe" 2>&1); rc=$?; set -e
+[ $rc -eq 1 ] && has "ANTHROPIC_API_KEY is set" && has "nothing was started" && ok || bad "probe api key: rc=$rc: $out"
+
 echo "== run: an unknown target is a usage error"
 d=$(fresh unknown); run_in "$d" no-such-target
 [ $rc -eq 2 ] && has "no such target" && ok || bad "unknown target: rc=$rc: $out"
