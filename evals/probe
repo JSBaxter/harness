@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""evals/probe [<task>]: run ONE reviewer trial by hand and describe the
+record it leaves, so the runner can be written against the real thing
+(specs/skill-evals.md, open questions 3 and 4).
+
+Run it from a checkout of this repository on a machine where Claude Code is
+signed in with the subscription (`claude` login, or CLAUDE_CODE_OAUTH_TOKEN).
+It refuses to start if ANTHROPIC_API_KEY is set, because the presence of
+that variable sends the run to API billing.
+
+It builds the task's fixture as a scratch repository, starts one headless
+session that is asked to spawn the reviewer agent on the diff, and writes:
+
+  <out>/transcript.jsonl   the raw record. Stays on this machine: it holds
+                           local paths and session ids.
+  <out>/summary.txt        the shape of the record and the reviewer's
+                           output, with no paths or ids. This is the file to
+                           share.
+
+One trial is one short review: a few model calls on the subscription.
+Standard library only.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PLUGIN = os.path.join(ROOT, "plugins", "jsb-harness")
+AGENT = "jsb-harness:reviewer"
+TIMEOUT_SECONDS = 600
+GIT = ["git", "-c", "user.email=fixture@example.test", "-c", "user.name=fixture"]
+ALLOWED = "Task Agent Read Grep Glob Bash(git:*) Bash(python3 -m unittest:*) Bash(bash tests/run.sh:*)"
+
+
+def build(task, where):
+    fx = os.path.join(HERE, "reviewer", task, "fixture")
+    if not os.path.isdir(fx):
+        sys.exit("probe: no such task: %s" % task)
+    repo = os.path.join(where, "repo")
+    shutil.copytree(os.path.join(fx, "base"), repo)
+    def git(*a):
+        subprocess.run(GIT + list(a), cwd=repo, check=True, capture_output=True)
+    git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-q", "-m", "base")
+    git("switch", "-q", "-c", "change")
+    git("apply", os.path.join(fx, "change.diff")); git("add", "-A")
+    git("commit", "-q", "-m", "the change under review")
+    with open(os.path.join(fx, "pr-body.md"), encoding="utf-8") as f:
+        body = f.read()
+    return repo, body
+
+
+def prompt(body):
+    return ("Spawn the `%s` agent on the diff (`git diff main...HEAD`). Spawn it "
+            "synchronously (run_in_background: false) and wait for its result. Give it "
+            "the pull request body below. If that agent type cannot be spawned, stop and "
+            "say so with the error; do not substitute another agent and do not review the "
+            "diff yourself. When it returns, print its output verbatim and nothing else.\n\n"
+            "Pull request body:\n\n%s" % (AGENT, body))
+
+
+def shape(value, depth=0):
+    """A value's structure with every string replaced by its length, so a
+    summary shows what is there without showing paths, ids or text."""
+    if isinstance(value, dict):
+        return {k: shape(v, depth + 1) for k, v in sorted(value.items())} if depth < 3 else "{...}"
+    if isinstance(value, list):
+        return [shape(value[0], depth + 1)] if value and depth < 3 else "[%d]" % len(value)
+    if isinstance(value, str):
+        return "str(%d)" % len(value)
+    return value
+
+
+def summarise(transcript, rc, seconds):
+    out = ["probe summary", "exit status %s after %ds" % (rc, seconds), ""]
+    kinds = {}
+    for raw in open(transcript, encoding="utf-8"):
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            o = json.loads(raw)
+        except ValueError:
+            out.append("NOT JSON: str(%d)" % len(raw))
+            continue
+        t, st = o.get("type"), o.get("subtype")
+        kinds[(t, st)] = kinds.get((t, st), 0) + 1
+        sub = "sub" if o.get("parent_tool_use_id") else "main"
+        if t == "system" and st == "init":
+            out.append("init: version %s, model %s, permissionMode %s, apiKeySource %s"
+                       % (o.get("claude_code_version"), o.get("model"), o.get("permissionMode"), o.get("apiKeySource")))
+            out.append("init: agents %s" % o.get("agents"))
+            out.append("init: plugins %s" % [p.get("source") for p in o.get("plugins") or []
+                                             if not str(p.get("source")).endswith("@builtin")])
+        elif t in ("assistant", "user"):
+            for c in (o.get("message") or {}).get("content") or []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use":
+                    inp = c.get("input") or {}
+                    shown = {k: (v if k in ("subagent_type", "command", "run_in_background") else shape(v))
+                             for k, v in inp.items()}
+                    out.append("[%s] tool_use %s %s" % (sub, c.get("name"), json.dumps(shown, sort_keys=True)))
+                elif c.get("type") == "tool_result":
+                    out.append("[%s] tool_result is_error=%s content=%s"
+                               % (sub, c.get("is_error"), json.dumps(shape(c.get("content")))))
+                elif c.get("type") == "text":
+                    text = c.get("text") or ""
+                    out.append("[%s] %s text str(%d)%s" % (sub, t, len(text),
+                               " contains VERDICT:" if "VERDICT:" in text else ""))
+        elif t == "result":
+            out.append("")
+            out.append("result: subtype %s, is_error %s, num_turns %s, permission_denials %s"
+                       % (st, o.get("is_error"), o.get("num_turns"), json.dumps(shape(o.get("permission_denials")))))
+            out.append("result keys: %s" % sorted(o.keys()))
+            out.append("result.subagent_stats shape: %s" % json.dumps(shape(o.get("subagent_stats"))))
+            out.append("result text follows (the reviewer's output, as the session printed it):")
+            out.append("-----")
+            out.append(o.get("result") or "")
+            out.append("-----")
+    out.append("")
+    out.append("line kinds: %s" % sorted(("%s/%s" % k, n) for k, n in kinds.items()))
+    return "\n".join(out) + "\n"
+
+
+def main(argv):
+    task = argv[0] if argv else "behaviour-without-spec-edit"
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        sys.exit("probe: ANTHROPIC_API_KEY is set. With it present Claude Code bills the API, "
+                 "not the subscription. Unset it and run again; nothing was started.")
+    if not shutil.which("claude"):
+        sys.exit("probe: `claude` is not on PATH")
+    outdir = os.path.join(tempfile.gettempdir(), "evals-probe-%s" % task)
+    shutil.rmtree(outdir, ignore_errors=True)
+    os.makedirs(outdir)
+    repo, body = build(task, outdir)
+    env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN")}
+    cmd = ["claude", "-p", prompt(body), "--plugin-dir", PLUGIN,
+           "--output-format", "stream-json", "--verbose",
+           "--permission-mode", "dontAsk", "--allowedTools", ALLOWED,
+           "--no-session-persistence"]
+    transcript = os.path.join(outdir, "transcript.jsonl")
+    print("probe: one trial of %s; this is one short review on the subscription" % task)
+    start = time.time()
+    with open(transcript, "w") as out, open(os.path.join(outdir, "stderr.txt"), "w") as err:
+        try:
+            rc = subprocess.run(cmd, cwd=repo, env=env, stdin=subprocess.DEVNULL,
+                                stdout=out, stderr=err, timeout=TIMEOUT_SECONDS).returncode
+        except subprocess.TimeoutExpired:
+            rc = "timeout"
+    summary = os.path.join(outdir, "summary.txt")
+    with open(summary, "w", encoding="utf-8") as f:
+        f.write(summarise(transcript, rc, int(time.time() - start)))
+    print("probe: raw record (keep local): %s" % transcript)
+    print("probe: summary to share:        %s" % summary)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

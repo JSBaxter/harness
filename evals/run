@@ -31,7 +31,7 @@ ANALYSIS = "analysis.md"
 REQUIRED = ("target", "kind", "class", "origin", "graders")
 KINDS = ("regression", "capability")
 CLASSES = ("seeded", "clean")
-RESERVED = ("run", "thresholds.yml", "write-patterns.txt", "graders",
+RESERVED = ("run", "probe", "thresholds.yml", "write-patterns.txt", "graders",
             "examples", "tests", "README.md")
 
 
@@ -253,6 +253,10 @@ def threshold(key):
 
 
 def run(selected):
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        print("evals/run: ANTHROPIC_API_KEY is set. With it present Claude Code bills the API, "
+              "not the subscription. Unset it and run again; nothing started")
+        return 1
     problems = []
     per_kind = {k: threshold("trials." + k) for k in KINDS}
     limit = threshold("run.max_trials")
