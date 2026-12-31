@@ -69,3 +69,37 @@ def test_labels_only_baseline_runs():
     world = make_world(SMALL, rng)
     res = labels_only(world, 300, rng)
     assert 0 < res["accuracy"].value < 1 and res["accuracy"].se > 0
+
+
+def test_allocation_spends_the_budget_and_respects_group_sizes():
+    from auditsim.groups import allocate
+
+    sizes = np.array([900, 80, 0, 15, 5])
+    n = allocate(sizes, 100, minimum=5)
+    assert n.sum() == 100
+    assert np.all(n <= sizes)
+    assert np.all(n[sizes > 0] >= 5)
+
+
+def test_planned_grouping_gets_coarser_when_labels_are_few():
+    from auditsim.groups import planned
+
+    world = make_world(Scenario(n_units=5000), np.random.default_rng(3))
+    few, many = planned(world, 50), planned(world, 1600)
+    assert few.max() + 1 == 2
+    assert many.max() + 1 > few.max() + 1
+
+
+def test_group_ranges_cover_the_persons_value_about_as_often_as_claimed():
+    from auditsim.groups import estimate, planned
+
+    rng = np.random.default_rng(11)
+    scenario = Scenario(n_units=4000, shared_blind=0.5)
+    hits = []
+    for _ in range(120):
+        world = make_world(scenario, rng)
+        target = world.human_truth()
+        res = estimate(world, planned(world, 300), 300, rng, minimum=0)
+        hits.append(res["accuracy"].covers(target["accuracy"]))
+        hits.append(res["recall"].covers(target["recall"]))
+    assert 0.88 <= np.mean(hits) <= 1.0

@@ -41,3 +41,12 @@ The last command writes `RESULTS.md` (about half a minute).
 
 The world is invented. Its error rates, the person's included, are guesses
 chosen to resemble a heuristic asset at about 90% accuracy and 73% recall.
+
+## The group design
+
+`auditsim/groups.py` and `auditsim/run_groups.py` test the design that replaced
+the fitted score: checkers sort units into groups by a rule fixed in advance, a
+simple random sample is labelled in each group, and each group's make-up gets a
+Dirichlet posterior with a Jeffreys prior. Results are in `RESULTS-groups.md`.
+
+    uv run python -m auditsim.run_groups --reps 300
